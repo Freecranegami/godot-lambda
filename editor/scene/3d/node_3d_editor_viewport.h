@@ -292,6 +292,18 @@ private:
 	bool vertex_snap_has_source = false;
 	HashMap<ObjectID, Vector3> vertex_snap_original_positions;
 
+	// Touch navigation (Android-first). Multi-touch camera gestures:
+	// - Two fingers: pan (centroid) and pinch-to-zoom (finger spread).
+	// - Three or more fingers: orbit (centroid).
+	// - One finger: selection/transform by default, optional orbit via
+	//   `editors/3d/navigation/touch/single_finger_orbit`.
+	HashMap<int32_t, Vector2> touch_points;
+	Vector2 touch_nav_last_centroid;
+	real_t touch_nav_last_spread = 0.0;
+	void _touch_nav_reset_anchors();
+	void _touch_nav_reset();
+	bool _handle_touch_navigation(const Ref<InputEvent> &p_event);
+
 	PanelContainer *info_panel = nullptr;
 	Label *info_label = nullptr;
 	Label *cinema_label = nullptr;
@@ -319,6 +331,8 @@ private:
 	};
 
 	void _view_state_changed();
+
+	void _touch_nav_apply_zoom(real_t p_ratio, real_t p_sensitivity);
 
 	void _update_name();
 	void _compute_edit(const Point2 &p_point);

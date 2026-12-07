@@ -519,6 +519,142 @@ void ViewportRotationControl::set_viewport(Node3DEditorViewport *p_viewport) {
 	viewport = p_viewport;
 }
 
+void Node3DEditorViewport::_touch_nav_reset_anchors() {
+	touch_nav_last_centroid = Vector2();
+	touch_nav_last_spread = 0.0;
+
+	if (touch_points.is_empty()) {
+		return;
+	}
+
+	for (const KeyValue<int32_t, Vector2> &E : touch_points) {
+		touch_nav_last_centroid += E.value;
+	}
+	touch_nav_last_centroid /= touch_points.size();
+
+	if (touch_points.size() < 2) {
+		return;
+	}
+
+	real_t spread = 0.0;
+	for (const KeyValue<int32_t, Vector2> &E : touch_points) {
+		spread += E.value.distance_to(touch_nav_last_centroid);
+	}
+	touch_nav_last_spread = spread / touch_points.size();
+}
+
+void Node3DEditorViewport::_touch_nav_reset() {
+	touch_points.clear();
+	_touch_nav_reset_anchors();
+}
+
+void Node3DEditorViewport::_touch_nav_apply_zoom(real_t p_ratio, real_t p_sensitivity) {
+	// `p_ratio` is the new finger spread divided by the previous one.
+	// Convert a relative pinch into the pixel delta expected by the controller,
+	// whose zoom step is 1/80 of the distance per pixel.
+	const real_t delta = -(p_ratio - 1.0) * 100.0 * p_sensitivity;
+	view_3d_controller->cursor_zoom(Ref<InputEventWithModifiers>(), Vector2(0, (float)delta));
+}
+
+bool Node3DEditorViewport::_handle_touch_navigation(const Ref<InputEvent> &p_event) {
+	const Ref<InputEventScreenTouch> touch = p_event;
+	const Ref<InputEventScreenDrag> drag = p_event;
+
+	if (touch.is_null() && drag.is_null()) {
+		return false;
+	}
+
+	if (!bool(EDITOR_GET("editors/3d/navigation/touch/touch_navigation_enabled"))) {
+		return false;
+	}
+
+	if (touch.is_valid()) {
+		const bool was_multi_touch = touch_points.size() >= 2;
+
+		if (touch->is_pressed()) {
+			touch_points[touch->get_index()] = touch->get_position();
+		} else {
+			touch_points.erase(touch->get_index());
+		}
+
+		const bool is_multi_touch = touch_points.size() >= 2;
+		if (is_multi_touch && !was_multi_touch) {
+			// A single finger may already have started a gizmo transform or a box
+			// selection; the camera gesture takes over from here.
+			if (_edit.mode != TRANSFORM_NONE) {
+				cancel_transform();
+			}
+
+			if (bool(EDITOR_GET("editors/3d/navigation/touch/haptic_feedback")) && OS::get_singleton()->has_feature("mobile")) {
+				OS::get_singleton()->vibrate_handheld(10);
+			}
+		}
+
+		// Restart the gesture anchors whenever the finger count changes, so the
+		// first drag after a press or release never produces a jump.
+		_touch_nav_reset_anchors();
+		return is_multi_touch;
+	}
+
+	// Touch drag.
+	if (!touch_points.has(drag->get_index())) {
+		// The OS cancelled the press (focus loss, gesture stolen by the system) or
+		// the gesture began outside this viewport. Ignore the orphaned drag.
+		return false;
+	}
+	touch_points[drag->get_index()] = drag->get_position();
+
+	if (touch_points.size() < 2) {
+		// Optional one-finger orbit. Taps and short presses still reach the default
+		// selection logic, and no orbit happens while a gizmo transform is active.
+		if (bool(EDITOR_GET("editors/3d/navigation/touch/single_finger_orbit")) && _edit.mode == TRANSFORM_NONE) {
+			const real_t sensitivity = EDITOR_GET("editors/3d/navigation/touch/orbit_sensitivity");
+			view_3d_controller->cursor_orbit(Ref<InputEventWithModifiers>(), drag->get_relative() * (float)sensitivity);
+			return true;
+		}
+		return false;
+	}
+
+	const int touch_count = touch_points.size();
+
+	Vector2 centroid;
+	for (const KeyValue<int32_t, Vector2> &E : touch_points) {
+		centroid += E.value;
+	}
+	centroid /= touch_count;
+
+	real_t spread = 0.0;
+	for (const KeyValue<int32_t, Vector2> &E : touch_points) {
+		spread += E.value.distance_to(centroid);
+	}
+	spread /= touch_count;
+
+	const Vector2 centroid_delta = centroid - touch_nav_last_centroid;
+
+	if (touch_count == 2) {
+		const real_t pan_sensitivity = EDITOR_GET("editors/3d/navigation/touch/pan_sensitivity");
+		if (!centroid_delta.is_zero_approx()) {
+			// `cursor_pan()` translates the camera against the delta, so passing the
+			// finger delta unchanged makes the scene follow the fingers, matching the
+			// direction of mouse panning.
+			view_3d_controller->cursor_pan(Ref<InputEventWithModifiers>(), centroid_delta * (float)pan_sensitivity);
+		}
+		if (touch_nav_last_spread > 1.0 && spread > 1.0) {
+			const real_t zoom_sensitivity = EDITOR_GET("editors/3d/navigation/touch/zoom_sensitivity");
+			_touch_nav_apply_zoom(spread / touch_nav_last_spread, zoom_sensitivity);
+		}
+	} else {
+		const real_t orbit_sensitivity = EDITOR_GET("editors/3d/navigation/touch/orbit_sensitivity");
+		if (!centroid_delta.is_zero_approx()) {
+			view_3d_controller->cursor_orbit(Ref<InputEventWithModifiers>(), centroid_delta * (float)orbit_sensitivity);
+		}
+	}
+
+	touch_nav_last_centroid = centroid;
+	touch_nav_last_spread = spread;
+	return true;
+}
+
 void Node3DEditorViewport::_view_settings_confirmed(real_t p_interp_delta) {
 	// Set FOV override multiplier back to the default, so that the FOV
 	// setting specified in the View menu is correctly applied.
@@ -2049,6 +2185,27 @@ void Node3DEditorViewport::input(const Ref<InputEvent> &p_event) {
 }
 
 void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
+	if (get_viewport()->gui_get_drag_data()) {
+		// Disable all input actions during drag-and-drop, including touch gestures.
+		_touch_nav_reset();
+		return;
+	}
+
+	if (_handle_touch_navigation(p_event)) {
+		return;
+	}
+
+	// Android emulates mouse motion from the first touch point. While a
+	// multi-touch gesture is running, or a single finger is orbiting, that motion
+	// would fight the camera. Deriving this from the live touch state instead of a
+	// stored flag means it can never get stuck after a cancelled touch or focus loss.
+	const Ref<InputEventMouseMotion> emulated_motion = p_event;
+	if (emulated_motion.is_valid() && !touch_points.is_empty()) {
+		if (touch_points.size() >= 2 || bool(EDITOR_GET("editors/3d/navigation/touch/single_finger_orbit"))) {
+			return;
+		}
+	}
+
 	const Ref<InputEventKey> k = p_event;
 
 	if (k.is_valid() && k->is_pressed()) {
@@ -2056,11 +2213,6 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 		if (code != k->get_physical_keycode()) {
 			k->set_keycode(code);
 		}
-	}
-
-	if (get_viewport()->gui_get_drag_data()) {
-		// Disable all input actions during drag-and-drop.
-		return;
 	}
 
 	if (k.is_valid()) {
@@ -3280,6 +3432,11 @@ void Node3DEditorViewport::_notification(int p_what) {
 		case NOTIFICATION_VISIBILITY_CHANGED: {
 			bool vp_visible = is_visible_in_tree();
 
+			if (!vp_visible) {
+				// Hidden viewports do not receive the touch releases that end a gesture.
+				_touch_nav_reset();
+			}
+
 			set_process(vp_visible);
 			set_physics_process(vp_visible);
 
@@ -3858,6 +4015,9 @@ void Node3DEditorViewport::_notification(int p_what) {
 
 		case NOTIFICATION_APPLICATION_FOCUS_OUT:
 		case NOTIFICATION_WM_WINDOW_FOCUS_OUT: {
+			// The OS may never deliver the matching touch releases after focus is
+			// lost, so drop the gesture state instead of leaving it half-active.
+			_touch_nav_reset();
 			view_3d_controller->set_freelook_enabled(false);
 			view_3d_controller->cursor.region_select = false;
 			surface->queue_redraw();

@@ -38,6 +38,7 @@
 #include "drivers/gles3/effects/cubemap_filter.h"
 #include "drivers/gles3/effects/feed_effects.h"
 #include "drivers/gles3/effects/post_effects.h"
+#include "drivers/gles3/effects/ssr.h"
 #include "drivers/gles3/rasterizer_util_gles3.h"
 #include "drivers/gles3/storage/config.h"
 #include "drivers/gles3/storage/mesh_storage.h"
@@ -2783,6 +2784,28 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 		glViewport(0, 0, rb->internal_size.x, rb->internal_size.y);
 
+		// Compatibility SSR normal/roughness prepass. It runs before the color pass
+		// so reflections can use the real material normal and roughness instead of
+		// depth-derived guesses. Half resolution, single view only.
+		{
+			GLES3::SSR *ssr = GLES3::SSR::get_singleton();
+			if (ssr != nullptr && p_camera_data->view_count == 1 && !is_reflection_probe && render_data.environment.is_valid() && !render_data.cam_orthogonal && environment_get_ssr_enabled(render_data.environment)) {
+				if (ssr->begin_prepass(rb->internal_size) != 0) {
+					uint64_t ssr_spec_constant = SceneShaderGLES3::DISABLE_FOG | SceneShaderGLES3::DISABLE_LIGHT_DIRECTIONAL |
+							SceneShaderGLES3::DISABLE_LIGHTMAP | SceneShaderGLES3::DISABLE_LIGHT_OMNI |
+							SceneShaderGLES3::DISABLE_LIGHT_SPOT | SceneShaderGLES3::DISABLE_LIGHT_AREA;
+
+					RenderListParameters ssr_list_params(render_list[RENDER_LIST_OPAQUE].elements.ptr(), render_list[RENDER_LIST_OPAQUE].elements.size(), reverse_cull, ssr_spec_constant, use_wireframe);
+					_render_list_template<PASS_MODE_NORMAL_ROUGHNESS>(&ssr_list_params, &render_data, 0, render_list[RENDER_LIST_OPAQUE].elements.size());
+
+					ssr->end_prepass();
+					glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+					glViewport(0, 0, rb->internal_size.x, rb->internal_size.y);
+					glColorMask(1, 1, 1, 1);
+				}
+			}
+		}
+
 		// Do depth prepass if it's explicitly enabled
 		bool use_depth_prepass = config->use_depth_prepass;
 
@@ -3148,11 +3171,29 @@ void RasterizerSceneGLES3::_render_post_processing(const RenderDataGLES3 *p_rend
 				glow->process_glow(color, internal_size, glow_buffers);
 			}
 
+			// Compatibility screen-space reflections, driven by the Environment SSR
+			// properties that were previously ignored by this backend.
+			GLuint ssr_buffer = 0;
+			if (p_render_data->environment.is_valid() && !p_render_data->cam_orthogonal && environment_get_ssr_enabled(p_render_data->environment)) {
+				GLES3::SSR *ssr = GLES3::SSR::get_singleton();
+				if (ssr != nullptr && ssr->is_valid()) {
+					ssr->render(color, depth_buffer, ssr->get_normal_roughness_texture(), internal_size, p_render_data->cam_projection,
+							environment_get_ssr_max_steps(p_render_data->environment),
+							environment_get_ssr_fade_in(p_render_data->environment),
+							environment_get_ssr_fade_out(p_render_data->environment),
+							environment_get_ssr_depth_tolerance(p_render_data->environment));
+					if (ssr->is_valid()) {
+						ssr_buffer = ssr->get_texture();
+					}
+				}
+			}
+
 			// Copy color buffer
 			post_effects->post_copy(fbo_rt, target_size, color,
 					depth_buffer, ssao_enabled, ssao_quality, ssao_strength, ssao_radius,
 					internal_size, p_render_data->luminance_multiplier, glow_buffers, glow_intensity,
-					srgb_white, 0, false, bcs_spec_constants, p_render_data->render_buffers->scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_NEAREST);
+					srgb_white, 0, false, bcs_spec_constants, p_render_data->render_buffers->scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_NEAREST,
+					ssr_buffer);
 
 			// Copy depth buffer
 			glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo_int);
@@ -3328,6 +3369,8 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 		shader_variant = SceneShaderGLES3::MODE_DEPTH;
 	} else if constexpr (p_pass_mode == PASS_MODE_MOTION_VECTORS) {
 		base_spec_constants |= SceneShaderGLES3::RENDER_MOTION_VECTORS;
+	} else if constexpr (p_pass_mode == PASS_MODE_NORMAL_ROUGHNESS) {
+		shader_variant = SceneShaderGLES3::MODE_NORMAL_ROUGHNESS;
 	}
 
 	if (p_render_data->view_count > 1) {
@@ -3395,9 +3438,9 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 			scene_state.set_gl_depth_func(GL_GEQUAL);
 		}
 
-		if constexpr (p_pass_mode != PASS_MODE_SHADOW) {
+					if constexpr (p_pass_mode != PASS_MODE_SHADOW) {
 			if (shader->depth_draw == GLES3::SceneShaderData::DEPTH_DRAW_OPAQUE) {
-				scene_state.enable_gl_depth_draw((p_pass_mode == PASS_MODE_COLOR && !config->use_depth_prepass) || p_pass_mode == PASS_MODE_DEPTH || p_pass_mode == PASS_MODE_MOTION_VECTORS);
+				scene_state.enable_gl_depth_draw((p_pass_mode == PASS_MODE_COLOR && !config->use_depth_prepass) || p_pass_mode == PASS_MODE_DEPTH || p_pass_mode == PASS_MODE_MOTION_VECTORS || p_pass_mode == PASS_MODE_NORMAL_ROUGHNESS);
 			} else {
 				scene_state.enable_gl_depth_draw(shader->depth_draw == GLES3::SceneShaderData::DEPTH_DRAW_ALWAYS);
 			}
@@ -3413,7 +3456,7 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 		 */
 
 		for (int32_t pass = 0; pass < MAX(1, int32_t(inst->light_passes.size() + p_render_data->directional_shadow_count)); pass++) {
-			if constexpr (p_pass_mode == PASS_MODE_DEPTH || p_pass_mode == PASS_MODE_SHADOW || p_pass_mode == PASS_MODE_MOTION_VECTORS) {
+			if constexpr (p_pass_mode == PASS_MODE_DEPTH || p_pass_mode == PASS_MODE_SHADOW || p_pass_mode == PASS_MODE_MOTION_VECTORS || p_pass_mode == PASS_MODE_NORMAL_ROUGHNESS) {
 				if (pass > 0) {
 					// Don't render shadow passes when doing depth, shadow, or motion vector pass.
 					break;

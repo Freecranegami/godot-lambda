@@ -58,6 +58,7 @@ enum PassMode {
 	PASS_MODE_DEPTH,
 	PASS_MODE_MATERIAL,
 	PASS_MODE_MOTION_VECTORS,
+	PASS_MODE_NORMAL_ROUGHNESS,
 };
 
 // These should share as much as possible with SkyUniform Location

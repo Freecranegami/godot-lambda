@@ -15,6 +15,7 @@ USE_SSAO_LOW = false
 USE_SSAO_MED = false
 USE_SSAO_HIGH = false
 USE_SSAO_MEGA = false
+USE_SSR = false
 
 #[vertex]
 layout(location = 0) in vec2 vertex_attrib;
@@ -42,6 +43,11 @@ uniform sampler2DArray source_color; // texunit:0
 #else
 uniform sampler2D source_color; // texunit:0
 #endif // USE_MULTIVIEW
+
+#ifdef USE_SSR
+// Half-resolution reflection colour produced by the Compatibility SSR pass.
+uniform sampler2D ssr_buffer; // texunit:4
+#endif
 
 uniform float view;
 uniform float luminance_multiplier;
@@ -158,6 +164,12 @@ void main() {
 #endif // USE_GLOW
 
 	color.rgb = srgb_to_linear(color.rgb);
+
+#ifdef USE_SSR
+	// The SSR buffer stores sRGB-encoded scene colour, so linearize it before
+	// adding it to the linear HDR pipeline (and before tonemapping).
+	color.rgb += srgb_to_linear(textureLod(ssr_buffer, uv_interp, 0.0).rgb);
+#endif // USE_SSR
 
 #if defined(USE_SOME_SSAO)
 	// Putting SSAO after the conversion to linear color, though it might be better before the glow.

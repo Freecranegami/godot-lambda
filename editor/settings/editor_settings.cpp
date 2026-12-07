@@ -1000,6 +1000,14 @@ void EditorSettings::_load_defaults(Ref<ConfigFile> p_extra_config) {
 	_initial_set("editors/3d/navigation/emulate_3_button_mouse", false, true);
 	_initial_set("editors/3d/navigation/warped_mouse_panning", true, true);
 
+	// Touch navigation for the 3D editor (Android-first).
+	_initial_set("editors/3d/navigation/touch/touch_navigation_enabled", true, true);
+	_initial_set("editors/3d/navigation/touch/single_finger_orbit", false, true);
+	_initial_set("editors/3d/navigation/touch/haptic_feedback", true, true);
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, "editors/3d/navigation/touch/orbit_sensitivity", 1.0, "0.1,4,0.01")
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, "editors/3d/navigation/touch/pan_sensitivity", 1.0, "0.1,4,0.01")
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, "editors/3d/navigation/touch/zoom_sensitivity", 1.0, "0.1,4,0.01")
+
 	// 3D: Navigation feel
 	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, "editors/3d/navigation_feel/orbit_sensitivity", 0.25, "0.01,20,0.001")
 	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, "editors/3d/navigation_feel/translation_sensitivity", 1.0, "0.01,20,0.001")

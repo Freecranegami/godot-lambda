@@ -208,6 +208,7 @@ void RasterizerGLES3::finalize() {
 	memdelete(gi);
 	memdelete(fog);
 	memdelete(post_effects);
+	memdelete(ssr);
 	memdelete(glow);
 	memdelete(cubemap_filter);
 	memdelete(copy_effects);
@@ -377,6 +378,7 @@ RasterizerGLES3::RasterizerGLES3() {
 	copy_effects = memnew(GLES3::CopyEffects);
 	cubemap_filter = memnew(GLES3::CubemapFilter);
 	glow = memnew(GLES3::Glow);
+	ssr = memnew(GLES3::SSR);
 	post_effects = memnew(GLES3::PostEffects);
 	feed_effects = memnew(GLES3::FeedEffects);
 	gi = memnew(GLES3::GI);

@@ -60,7 +60,7 @@ class EditorBenchmarks {
 	companion object {
 		private val TAG = EditorBenchmarks::class.java.simpleName
 
-		private const val PACKAGE_NAME = "org.godotengine.editor.v4.benchmark"
+		private const val PACKAGE_NAME = "godotenginelambda.editor.benchmark"
 		private const val ITERATION_COUNT = 5
 		private const val EXTRA_LOAD_EMPTY_BENCHMARK_PROJECT = "load_empty_benchmark_project"
 		private const val EXTRA_BENCHMARK_RENDERING_METHOD = "benchmark_rendering_method"

@@ -5,6 +5,8 @@ mode_color =
 mode_color_instancing = \n#define USE_INSTANCING
 mode_depth = #define MODE_RENDER_DEPTH
 mode_depth_instancing = #define MODE_RENDER_DEPTH \n#define USE_INSTANCING
+mode_normal_roughness = #define MODE_NORMAL_ROUGHNESS
+mode_normal_roughness_instancing = #define MODE_NORMAL_ROUGHNESS \n#define USE_INSTANCING
 
 #[specializations]
 
@@ -2432,6 +2434,18 @@ void main() {
 #elif defined(NORMAL_USED)
 	normal = geo_normal;
 #endif // NORMAL_MAP_USED
+
+#if defined(MODE_NORMAL_ROUGHNESS)
+	// Compatibility SSR prepass: write the final view-space normal and the
+	// material roughness so screen-space reflections can respect both.
+#ifdef NORMAL_USED
+	vec3 nr_normal = normalize(normal);
+#else
+	vec3 nr_normal = vec3(0.0, 0.0, 1.0);
+#endif
+	frag_color = vec4(nr_normal * 0.5 + 0.5, clamp(roughness, 0.0, 1.0));
+	return;
+#endif // MODE_NORMAL_ROUGHNESS
 
 #ifdef LIGHT_ANISOTROPY_USED
 
