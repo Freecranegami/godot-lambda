@@ -38,6 +38,7 @@
 #include "drivers/gles3/effects/cubemap_filter.h"
 #include "drivers/gles3/effects/feed_effects.h"
 #include "drivers/gles3/effects/post_effects.h"
+#include "drivers/gles3/effects/ssil.h"
 #include "drivers/gles3/effects/ssr.h"
 #include "drivers/gles3/rasterizer_util_gles3.h"
 #include "drivers/gles3/storage/config.h"
@@ -2475,7 +2476,11 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 		ssao_enabled = environment_get_ssao_enabled(p_environment);
 		use_bcs = environment_get_adjustments_enabled(p_environment);
 		bool canvas_tonemapping = environment_get_background(p_environment) == RSE::ENV_BG_CANVAS && environment_get_tone_mapper(p_environment) != RSE::ENV_TONE_MAPPER_LINEAR;
-		if (glow_enabled || ssao_enabled || use_bcs || canvas_tonemapping) {
+		// SSR and SSIL are composited by the post pass, so they also require the
+		// internal render buffer even when nothing else needs a post pass.
+		bool ssr_or_ssil = !is_reflection_probe && !p_camera_data->is_orthogonal &&
+				(environment_get_ssr_enabled(p_environment) || environment_get_ssil_enabled(p_environment));
+		if (glow_enabled || ssao_enabled || use_bcs || canvas_tonemapping || ssr_or_ssil) {
 			apply_environment_effects_in_post = true;
 		}
 	}
@@ -2789,7 +2794,8 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 		// depth-derived guesses. Half resolution, single view only.
 		{
 			GLES3::SSR *ssr = GLES3::SSR::get_singleton();
-			if (ssr != nullptr && p_camera_data->view_count == 1 && !is_reflection_probe && render_data.environment.is_valid() && !render_data.cam_orthogonal && environment_get_ssr_enabled(render_data.environment)) {
+			if (ssr != nullptr && p_camera_data->view_count == 1 && !is_reflection_probe && render_data.environment.is_valid() && !render_data.cam_orthogonal &&
+					(environment_get_ssr_enabled(render_data.environment) || environment_get_ssil_enabled(render_data.environment))) {
 				if (ssr->begin_prepass(rb->internal_size) != 0) {
 					uint64_t ssr_spec_constant = SceneShaderGLES3::DISABLE_FOG | SceneShaderGLES3::DISABLE_LIGHT_DIRECTIONAL |
 							SceneShaderGLES3::DISABLE_LIGHTMAP | SceneShaderGLES3::DISABLE_LIGHT_OMNI |
@@ -3188,12 +3194,28 @@ void RasterizerSceneGLES3::_render_post_processing(const RenderDataGLES3 *p_rend
 				}
 			}
 
+			// Compatibility screen-space indirect lighting. It reuses the
+			// normal/roughness prepass rendered for SSR.
+			GLuint ssil_buffer = 0;
+			if (p_render_data->environment.is_valid() && !p_render_data->cam_orthogonal && environment_get_ssil_enabled(p_render_data->environment)) {
+				GLES3::SSIL *ssil = GLES3::SSIL::get_singleton();
+				GLES3::SSR *ssr_effects = GLES3::SSR::get_singleton();
+				if (ssil != nullptr && ssr_effects != nullptr && ssr_effects->get_normal_roughness_texture() != 0) {
+					ssil->render(color, depth_buffer, ssr_effects->get_normal_roughness_texture(), internal_size, p_render_data->cam_projection,
+							environment_get_ssil_radius(p_render_data->environment),
+							environment_get_ssil_intensity(p_render_data->environment),
+							environment_get_ssil_sharpness(p_render_data->environment),
+							environment_get_ssil_normal_rejection(p_render_data->environment));
+					ssil_buffer = ssil->get_texture();
+				}
+			}
+
 			// Copy color buffer
 			post_effects->post_copy(fbo_rt, target_size, color,
 					depth_buffer, ssao_enabled, ssao_quality, ssao_strength, ssao_radius,
 					internal_size, p_render_data->luminance_multiplier, glow_buffers, glow_intensity,
 					srgb_white, 0, false, bcs_spec_constants, p_render_data->render_buffers->scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_NEAREST,
-					ssr_buffer);
+					ssr_buffer, ssil_buffer);
 
 			// Copy depth buffer
 			glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo_int);

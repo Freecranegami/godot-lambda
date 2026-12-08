@@ -37,6 +37,7 @@
 #include "drivers/gles3/effects/feed_effects.h"
 #include "drivers/gles3/effects/glow.h"
 #include "drivers/gles3/effects/post_effects.h"
+#include "drivers/gles3/effects/ssil.h"
 #include "drivers/gles3/effects/ssr.h"
 #include "drivers/gles3/environment/fog.h"
 #include "drivers/gles3/environment/gi.h"
@@ -77,6 +78,7 @@ protected:
 	GLES3::CubemapFilter *cubemap_filter = nullptr;
 	GLES3::Glow *glow = nullptr;
 	GLES3::SSR *ssr = nullptr;
+	GLES3::SSIL *ssil = nullptr;
 	GLES3::PostEffects *post_effects = nullptr;
 	GLES3::FeedEffects *feed_effects = nullptr;
 	RasterizerCanvasGLES3 *canvas = nullptr;

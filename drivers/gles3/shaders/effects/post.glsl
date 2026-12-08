@@ -16,6 +16,7 @@ USE_SSAO_MED = false
 USE_SSAO_HIGH = false
 USE_SSAO_MEGA = false
 USE_SSR = false
+USE_SSIL = false
 
 #[vertex]
 layout(location = 0) in vec2 vertex_attrib;
@@ -47,6 +48,11 @@ uniform sampler2D source_color; // texunit:0
 #ifdef USE_SSR
 // Half-resolution reflection colour produced by the Compatibility SSR pass.
 uniform sampler2D ssr_buffer; // texunit:4
+#endif
+
+#ifdef USE_SSIL
+// Half-resolution indirect-light colour produced by the Compatibility SSIL pass.
+uniform sampler2D ssil_buffer; // texunit:5
 #endif
 
 uniform float view;
@@ -170,6 +176,11 @@ void main() {
 	// adding it to the linear HDR pipeline (and before tonemapping).
 	color.rgb += srgb_to_linear(textureLod(ssr_buffer, uv_interp, 0.0).rgb);
 #endif // USE_SSR
+
+#ifdef USE_SSIL
+	// Screen-space indirect lighting is also stored sRGB-encoded.
+	color.rgb += srgb_to_linear(textureLod(ssil_buffer, uv_interp, 0.0).rgb);
+#endif // USE_SSIL
 
 #if defined(USE_SOME_SSAO)
 	// Putting SSAO after the conversion to linear color, though it might be better before the glow.

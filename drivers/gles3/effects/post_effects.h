@@ -62,7 +62,7 @@ public:
 			GLuint p_source_depth, bool p_ssao_enabled, int p_ssao_quality_level, float p_ssao_strength, float p_ssao_radius,
 			Size2i p_source_size, float p_luminance_multiplier, const Glow::Level *p_glow_buffers, float p_glow_intensity,
 			float p_srgb_white, uint32_t p_view = 0, bool p_use_multiview = false, uint64_t p_spec_constants = 0, bool p_bilinear_filtering = true,
-			GLuint p_ssr_buffer = 0);
+			GLuint p_ssr_buffer = 0, GLuint p_ssil_buffer = 0);
 };
 
 } //namespace GLES3

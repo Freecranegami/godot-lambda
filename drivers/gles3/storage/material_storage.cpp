@@ -3178,10 +3178,6 @@ void SceneShaderData::set_code(const String &p_code) {
 		WARN_PRINT_ONCE_ED("Particle trails are only available when using the Forward+ or Mobile renderer.");
 	}
 
-	if (uses_sss) {
-		WARN_PRINT_ONCE_ED("Subsurface scattering is only available when using the Forward+ renderer.");
-	}
-
 	if (uses_transmittance) {
 		WARN_PRINT_ONCE_ED("Transmittance is only available when using the Forward+ renderer.");
 	}

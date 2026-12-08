@@ -1575,6 +1575,10 @@ layout(location = 0) out vec4 motion_vectors;
 
 /* clang-format on */
 
+// Subsurface scattering strength, set by the material's fragment code.
+// Declared here (instead of in main) so light_compute() can read it.
+float sss_strength = 0.0;
+
 #ifndef RENDER_MOTION_VECTORS
 vec3 F0(float metallic, float specular, vec3 albedo) {
 	float dielectric = 0.16 * specular * specular;
@@ -1721,6 +1725,17 @@ void light_compute(vec3 N, vec3 L, vec3 V, float A, vec3 light_color, bool is_di
 
 #if defined(LIGHT_BACKLIGHT_USED)
 		diffuse_light += light_color * (vec3(1.0 / M_PI) - diffuse_brdf_NL) * backlight * attenuation * cc_attenuation;
+#endif
+
+#if defined(ENABLE_SSS)
+		// Cheap subsurface scattering approximation: wrap the diffuse response and
+		// add a forward-scattered term so thin surfaces bleed light from behind.
+		if (sss_strength > 0.0) {
+			float sss_wrap = dot(N, L) * 0.5 + 0.5;
+			float sss_forward = pow(clamp(dot(V, -L), 0.0, 1.0), 3.0);
+			diffuse_light += light_color * attenuation * sss_strength * albedo *
+					(sss_wrap * 0.35 + sss_forward * (1.0 - roughness));
+		}
 #endif
 
 #if defined(LIGHT_RIM_USED)
@@ -2337,8 +2352,6 @@ void main() {
 	float normal_map_depth = 1.0;
 
 	vec2 screen_uv = gl_FragCoord.xy * scene_data_block.data.screen_pixel_size;
-
-	float sss_strength = 0.0;
 
 #ifdef STREAMING_LOD_USED
 	// Not used, but needed so shaders that write STREAMING_LOD still compile.

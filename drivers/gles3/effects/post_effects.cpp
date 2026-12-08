@@ -92,7 +92,7 @@ void PostEffects::post_copy(
 		GLuint p_dest_framebuffer, Size2i p_dest_size, GLuint p_source_color,
 		GLuint p_source_depth, bool p_ssao_enabled, int p_ssao_quality_level, float p_ssao_strength, float p_ssao_radius,
 		Size2i p_source_size, float p_luminance_multiplier, const Glow::Level *p_glow_buffers, float p_glow_intensity,
-		float p_srgb_white, uint32_t p_view, bool p_use_multiview, uint64_t p_spec_constants, bool p_bilinear_filtering, GLuint p_ssr_buffer) {
+		float p_srgb_white, uint32_t p_view, bool p_use_multiview, uint64_t p_spec_constants, bool p_bilinear_filtering, GLuint p_ssr_buffer, GLuint p_ssil_buffer) {
 	glDisable(GL_DEPTH_TEST);
 	glDepthMask(GL_FALSE);
 	glDisable(GL_BLEND);
@@ -126,6 +126,9 @@ void PostEffects::post_copy(
 	}
 	if (p_ssr_buffer != 0) {
 		flags |= PostShaderGLES3::USE_SSR;
+	}
+	if (p_ssil_buffer != 0) {
+		flags |= PostShaderGLES3::USE_SSIL;
 	}
 
 	bool success = post.shader.version_bind_shader(post.shader_version, mode, flags);
@@ -170,6 +173,13 @@ void PostEffects::post_copy(
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	}
 
+	if (p_ssil_buffer != 0) {
+		glActiveTexture(GL_TEXTURE5);
+		glBindTexture(GL_TEXTURE_2D, p_ssil_buffer);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	}
+
 	post.shader.version_set_uniform(PostShaderGLES3::VIEW, float(p_view), post.shader_version, mode, flags);
 	post.shader.version_set_uniform(PostShaderGLES3::LUMINANCE_MULTIPLIER, p_luminance_multiplier, post.shader_version, mode, flags);
 
@@ -178,6 +188,10 @@ void PostEffects::post_copy(
 	// Reset state
 	if (p_ssr_buffer != 0) {
 		glActiveTexture(GL_TEXTURE4);
+		glBindTexture(GL_TEXTURE_2D, 0);
+	}
+	if (p_ssil_buffer != 0) {
+		glActiveTexture(GL_TEXTURE5);
 		glBindTexture(GL_TEXTURE_2D, 0);
 	}
 	if (p_glow_buffers != nullptr) {

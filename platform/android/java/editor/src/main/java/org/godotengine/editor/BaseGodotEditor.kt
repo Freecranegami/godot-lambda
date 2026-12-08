@@ -333,12 +333,10 @@ abstract class BaseGodotEditor : GodotActivity(), GameMenuFragment.GameMenuListe
 		// Add the game menu bar.
 		setupGameMenuBar()
 
-		if (!isLargeScreen && !isNativeXRDevice(applicationContext) && godot?.isEditorHint() == true) {
-			// Lock the editor screen orientation to landscape on small screens.
-			changingOrientationAllowed = true
-			requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
-			changingOrientationAllowed = false
-		}
+		// The editor follows the device orientation (the manifest requests
+		// SCREEN_ORIENTATION_USER), so it can be used in portrait on phones.
+		// The portrait UI layout is applied by onConfigurationChanged and by
+		// onGodotMainLoopStarted when the editor starts up in portrait.
 	}
 
 	override fun onConfigurationChanged(newConfig: Configuration) {
@@ -609,6 +607,15 @@ abstract class BaseGodotEditor : GodotActivity(), GameMenuFragment.GameMenuListe
 			// Hide the loading indicator
 			editorLoadingIndicator?.visibility = View.GONE
 			updateWindowAppearance()
+		}
+
+		// When the editor starts while already in portrait, onConfigurationChanged
+		// never fires, so push the initial orientation to the editor UI here.
+		if (!isLargeScreen && !isNativeXRDevice(applicationContext) && godot?.isEditorHint() == true) {
+			currentOrientation = resources.configuration.orientation
+			godot?.runOnRenderThread {
+				EditorUtils.orientationChanged(currentOrientation == Configuration.ORIENTATION_PORTRAIT)
+			}
 		}
 	}
 
@@ -1127,7 +1134,8 @@ abstract class BaseGodotEditor : GodotActivity(), GameMenuFragment.GameMenuListe
 			changingOrientationAllowed = true
 			requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
 		} else if (changingOrientationAllowed) {
-			requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
+			// Return control to the device orientation instead of forcing landscape.
+			requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER
 			changingOrientationAllowed = false
 		}
 	}
