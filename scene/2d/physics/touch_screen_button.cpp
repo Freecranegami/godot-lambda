@@ -47,12 +47,22 @@ void TouchScreenButton::set_texture_normal(const Ref<Texture2D> &p_texture) {
 	if (texture_normal == p_texture) {
 		return;
 	}
+	const Size2 old_texture_size = texture_normal.is_valid() ? texture_normal->get_size() : Size2();
 	if (texture_normal.is_valid()) {
 		texture_normal->disconnect(CoreStringName(changed), callable_mp((CanvasItem *)this, &CanvasItem::queue_redraw));
 	}
 	texture_normal = p_texture;
 	if (texture_normal.is_valid()) {
 		texture_normal->connect(CoreStringName(changed), callable_mp((CanvasItem *)this, &CanvasItem::queue_redraw), CONNECT_REFERENCE_COUNTED);
+
+		// Follow the texture size by default, while still letting the node be resized
+		// or anchored like any other Control once the user gives it a size of its own.
+		const Size2 new_texture_size = texture_normal->get_size();
+		const Size2 current_size = get_size();
+		if (new_texture_size.x > 0 && new_texture_size.y > 0 &&
+				(current_size.x <= 0 || current_size.y <= 0 || current_size == old_texture_size)) {
+			set_size(new_texture_size);
+		}
 	}
 	queue_redraw();
 }
@@ -134,7 +144,7 @@ void TouchScreenButton::_notification(int p_what) {
 			RID ae = get_accessibility_element();
 			ERR_FAIL_COND(ae.is_null());
 
-			Rect2 dst_rect(Point2(), texture_normal.is_valid() ? texture_normal->get_size() : Size2());
+			Rect2 dst_rect(Point2(), _get_reference_size());
 
 			AccessibilityServer::get_singleton()->update_set_role(ae, AccessibilityServerEnums::AccessibilityRole::ROLE_BUTTON);
 
@@ -152,16 +162,19 @@ void TouchScreenButton::_notification(int p_what) {
 				return;
 			}
 
+			// Draw the texture stretched to the control size, so the button scales
+			// together with its anchors like any other Control.
+			const Rect2 button_rect(Point2(), _get_reference_size());
 			if (finger_pressed != -1) {
 				if (texture_pressed.is_valid()) {
-					draw_texture(texture_pressed, Point2());
+					draw_texture_rect(texture_pressed, button_rect, false);
 				} else if (texture_normal.is_valid()) {
-					draw_texture(texture_normal, Point2());
+					draw_texture_rect(texture_normal, button_rect, false);
 				}
 
 			} else {
 				if (texture_normal.is_valid()) {
-					draw_texture(texture_normal, Point2());
+					draw_texture_rect(texture_normal, button_rect, false);
 				}
 			}
 
@@ -175,12 +188,19 @@ void TouchScreenButton::_notification(int p_what) {
 			if (shape.is_valid()) {
 				Color draw_col = get_tree()->get_debug_collisions_color();
 
+				const Size2 button_size = _get_reference_size();
 				Vector2 pos;
-				if (shape_centered && texture_normal.is_valid()) {
-					pos = texture_normal->get_size() * 0.5;
+				if (shape_centered) {
+					pos = button_size * 0.5;
 				}
 
-				draw_set_transform_matrix(get_canvas_transform().translated_local(pos));
+				Transform2D shape_xform = get_canvas_transform().translated_local(pos);
+				const Size2 texture_size = texture_normal.is_valid() ? texture_normal->get_size() : button_size;
+				if (texture_size.x > 0 && texture_size.y > 0) {
+					shape_xform = shape_xform.scaled_local(button_size / texture_size);
+				}
+
+				draw_set_transform_matrix(shape_xform);
 				shape->draw(get_canvas_item(), draw_col);
 			}
 #endif
@@ -291,8 +311,22 @@ void TouchScreenButton::input(const Ref<InputEvent> &p_event) {
 	}
 }
 
+Size2 TouchScreenButton::_get_reference_size() const {
+	Size2 size = get_size();
+	if (size.x <= 0 || size.y <= 0) {
+		size = texture_normal.is_valid() ? texture_normal->get_size() : Size2();
+	}
+	return size;
+}
+
 bool TouchScreenButton::_is_point_inside(const Point2 &p_point) {
-	Point2 coord = (get_global_transform_with_canvas()).affine_inverse().xform(p_point);
+	const Point2 coord = get_global_transform_with_canvas().affine_inverse().xform(p_point);
+
+	const Size2 button_size = _get_reference_size();
+	const Size2 texture_size = texture_normal.is_valid() ? texture_normal->get_size() : button_size;
+	// Shapes and bitmasks are authored at texture resolution. Scale them along with
+	// the control so the touch area keeps matching the visible button.
+	const Vector2 scale = (texture_size.x > 0 && texture_size.y > 0) ? button_size / texture_size : Vector2(1, 1);
 
 	bool touched = false;
 	bool check_rect = true;
@@ -301,26 +335,30 @@ bool TouchScreenButton::_is_point_inside(const Point2 &p_point) {
 		check_rect = false;
 
 		Vector2 pos;
-		if (shape_centered && texture_normal.is_valid()) {
-			pos = texture_normal->get_size() * 0.5;
+		if (shape_centered) {
+			pos = button_size * 0.5;
 		}
 
-		touched = shape->collide(Transform2D().translated_local(pos), unit_rect, Transform2D(0, coord + Vector2(0.5, 0.5)));
+		touched = shape->collide(Transform2D(0, pos).scaled_local(scale), unit_rect, Transform2D(0, coord + Vector2(0.5, 0.5)));
 	}
 
 	if (bitmask.is_valid()) {
 		check_rect = false;
-		if (!touched && Rect2(Point2(), bitmask->get_size()).has_point(coord)) {
-			if (bitmask->get_bitv(coord)) {
+		const Vector2 bitmask_size = bitmask->get_size();
+		Point2 bitmask_coord = coord;
+		if (button_size.x > 0 && button_size.y > 0) {
+			bitmask_coord.x *= bitmask_size.x / button_size.x;
+			bitmask_coord.y *= bitmask_size.y / button_size.y;
+		}
+		if (!touched && Rect2(Point2(), bitmask_size).has_point(bitmask_coord)) {
+			if (bitmask->get_bitv(bitmask_coord)) {
 				touched = true;
 			}
 		}
 	}
 
 	if (!touched && check_rect) {
-		if (texture_normal.is_valid()) {
-			touched = Rect2(Size2(), texture_normal->get_size()).has_point(coord);
-		}
+		touched = Rect2(Point2(), button_size).has_point(coord);
 	}
 
 	return touched;
@@ -364,25 +402,18 @@ void TouchScreenButton::_release(bool p_exiting_tree) {
 
 #ifdef DEBUG_ENABLED
 Rect2 TouchScreenButton::_edit_get_rect() const {
-	if (texture_normal.is_null()) {
+	const Size2 size = _get_reference_size();
+	if (size == Size2()) {
 		return CanvasItem::_edit_get_rect();
 	}
 
-	return Rect2(Size2(), texture_normal->get_size());
+	return Rect2(Size2(), size);
 }
 
 bool TouchScreenButton::_edit_use_rect() const {
-	return texture_normal.is_valid();
+	return _get_reference_size() != Size2();
 }
 #endif // DEBUG_ENABLED
-
-Rect2 TouchScreenButton::get_anchorable_rect() const {
-	if (texture_normal.is_null()) {
-		return CanvasItem::get_anchorable_rect();
-	}
-
-	return Rect2(Size2(), texture_normal->get_size());
-}
 
 void TouchScreenButton::set_visibility_mode(VisibilityMode p_mode) {
 	visibility = p_mode;
@@ -464,6 +495,10 @@ void TouchScreenButton::_bind_methods() {
 TouchScreenButton::TouchScreenButton() {
 	unit_rect.instantiate();
 	unit_rect->set_size(Vector2(1, 1));
+
+	// The button handles raw touch events itself, so it must not block GUI input.
+	set_mouse_filter(MOUSE_FILTER_IGNORE);
+	set_focus_mode(FOCUS_NONE);
 
 #if defined(DEBUG_ENABLED) && !defined(PHYSICS_2D_DISABLED)
 	PhysicsServer2D::get_singleton()->connect("_debug_changed", callable_mp((CanvasItem *)this, &CanvasItem::queue_redraw));

@@ -249,7 +249,7 @@ void ThemeClassic::populate_shared_styles(const Ref<EditorTheme> &p_theme, Edito
 
 		// Button styles.
 		{
-			p_config.widget_margin = Vector2(EDSCALE_RND(p_config.increased_margin + 2), EDSCALE_RND(p_config.increased_margin + 1));
+			p_config.widget_margin = Vector2(EDSCALE_RND(p_config.increased_margin + 2), EDSCALE_RND(p_config.increased_margin + 1) + p_config.touch_margin);
 
 			p_config.button_style = p_config.base_style->duplicate();
 			p_config.button_style->set_content_margin_individual(p_config.widget_margin.x, p_config.widget_margin.y, p_config.widget_margin.x, p_config.widget_margin.y);
@@ -423,10 +423,11 @@ void ThemeClassic::populate_standard_styles(const Ref<EditorTheme> &p_theme, Edi
 
 #ifdef ANDROID_ENABLED
 		// Use a larger click margin on the Android editor to improve touchscreen usability.
-		const int click_margin = Math::round(4 * EDSCALE);
+		const int base_click_margin = Math::round(4 * EDSCALE);
 #else
-		const int click_margin = Math::round(2 * EDSCALE);
+		const int base_click_margin = Math::round(2 * EDSCALE);
 #endif
+		const int click_margin = p_config.enable_touch_optimizations ? Math::round(8 * EDSCALE) : base_click_margin;
 		p_theme->set_constant("click_margin", "BaseButton", click_margin);
 
 		// MenuBar.

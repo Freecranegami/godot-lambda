@@ -265,6 +265,9 @@ EditorThemeManager::ThemeConfiguration EditorThemeManager::_create_theme_config(
 	config.thumb_size = EDITOR_GET("filesystem/file_dialog/thumbnail_size");
 	config.class_icon_size = 16 * EDSCALE;
 	config.enable_touch_optimizations = EDITOR_GET("interface/touchscreen/enable_touch_optimizations");
+	// Extra breathing room for interactive controls on touch devices, so that they
+	// reach a comfortable fingertip size instead of looking crammed together.
+	config.touch_margin = config.enable_touch_optimizations ? EDSCALE_RND(6) : 0;
 	config.gizmo_handle_scale = EDITOR_GET("interface/touchscreen/scale_gizmo_handles");
 	config.subresource_hue_tint = EDITOR_GET("docks/property_editor/subresource_hue_tint");
 	config.dragging_hover_wait_msec = (float)EDITOR_GET("interface/editor/timers/dragging_hover_wait_seconds") * 1000;
@@ -433,6 +436,16 @@ EditorThemeManager::ThemeConfiguration EditorThemeManager::_create_theme_config(
 	config.increased_margin = config.base_spacing + config.extra_spacing * 0.75;
 	config.separation_margin = (config.base_spacing + config.extra_spacing / 2) * EDSCALE;
 	config.popup_margin = config.base_margin * 2.4 * EDSCALE;
+
+	if (config.enable_touch_optimizations) {
+		// Give touch layouts roomier margins and separations so that controls do not
+		// look crammed and fingertips do not land on the wrong target.
+		config.base_margin += 2;
+		config.increased_margin += 2;
+		config.separation_margin += EDSCALE_RND(4);
+		config.popup_margin += EDSCALE_RND(4);
+		config.dialogs_buttons_min_size.y += EDSCALE_RND(10);
+	}
 	// Make sure content doesn't stick to window decorations; this can be fixed in future with layout changes.
 	config.window_border_margin = MAX(1, config.base_margin * EDSCALE);
 	config.top_bar_separation = MAX(1, config.base_margin * EDSCALE);

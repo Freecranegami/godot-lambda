@@ -76,6 +76,7 @@ public:
 		int thumb_size = 16;
 		int class_icon_size = 16;
 		bool enable_touch_optimizations = false;
+		int touch_margin = 0;
 		float gizmo_handle_scale = 1.0;
 		int inspector_property_height = 28;
 		float subresource_hue_tint = 0.0;

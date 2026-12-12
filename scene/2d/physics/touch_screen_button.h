@@ -30,13 +30,13 @@
 
 #pragma once
 
-#include "scene/2d/node_2d.h"
+#include "scene/gui/control.h"
 #include "scene/resources/2d/rectangle_shape_2d.h"
 #include "scene/resources/bit_map.h"
 #include "scene/resources/texture.h"
 
-class TouchScreenButton : public Node2D {
-	GDCLASS(TouchScreenButton, Node2D);
+class TouchScreenButton : public Control {
+	GDCLASS(TouchScreenButton, Control);
 
 public:
 	enum VisibilityMode {
@@ -61,6 +61,8 @@ private:
 	VisibilityMode visibility = VISIBILITY_ALWAYS;
 
 	virtual void input(const Ref<InputEvent> &p_event) override;
+
+	Size2 _get_reference_size() const;
 
 	bool _is_point_inside(const Point2 &p_point);
 
@@ -110,8 +112,6 @@ public:
 	VisibilityMode get_visibility_mode() const;
 
 	bool is_pressed() const;
-
-	virtual Rect2 get_anchorable_rect() const override;
 
 	TouchScreenButton();
 };
