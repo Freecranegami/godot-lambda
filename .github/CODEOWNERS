@@ -135,6 +135,12 @@
 
 # Modules
 
+## Lambda (fork)
+/modules/gameplay_core/                       @Freecranegami
+/modules/gameplay_core/**/*.py                @Freecranegami @godotengine/buildsystem
+/modules/gameplay_core/**/SCsub               @Freecranegami @godotengine/buildsystem
+/modules/gameplay_core/doc_classes/           @Freecranegami @godotengine/documentation
+
 ## Audio (+ video)
 /modules/interactive_music/                   @godotengine/audio
 /modules/interactive_music/**/*.py            @godotengine/audio @godotengine/buildsystem
