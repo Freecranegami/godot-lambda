@@ -1209,12 +1209,7 @@ bool Viewport::_set_size(const Size2i &p_size, const int p_view_count, const Siz
 		if (!sw->is_clamped_to_embedder()) {
 			continue;
 		}
-		Rect2i rect = Rect2i(sw->position, sw->size);
-		Rect2i new_rect = sw->fit_rect_in_parent(rect, limit);
-		if (new_rect != rect) {
-			sw->set_position(new_rect.position);
-			sw->set_size(new_rect.size);
-		}
+		sw->fit_rect_to_embedder(limit);
 	}
 	return true;
 }

@@ -986,13 +986,16 @@ void ThemeClassic::populate_standard_styles(const Ref<EditorTheme> &p_theme, Edi
 		p_theme->set_icon("grabber", "VSplitContainer", p_theme->get_icon(SNAME("GuiVsplitter"), EditorStringName(EditorIcons)));
 		p_theme->set_icon("grabber", "HSplitContainer", p_theme->get_icon(SNAME("GuiHsplitter"), EditorStringName(EditorIcons)));
 
-		p_theme->set_constant("separation", "SplitContainer", p_config.separation_margin);
-		p_theme->set_constant("separation", "HSplitContainer", p_config.separation_margin);
-		p_theme->set_constant("separation", "VSplitContainer", p_config.separation_margin);
+		// Touch screens need a wide split handle, otherwise it cannot be grabbed with a finger.
+		const int split_separation = p_config.enable_touch_optimizations ? EDSCALE_RND(24) : p_config.separation_margin;
+		p_theme->set_constant("separation", "SplitContainer", split_separation);
+		p_theme->set_constant("separation", "HSplitContainer", split_separation);
+		p_theme->set_constant("separation", "VSplitContainer", split_separation);
 
-		p_theme->set_constant("minimum_grab_thickness", "SplitContainer", EDSCALE_RND(p_config.increased_margin));
-		p_theme->set_constant("minimum_grab_thickness", "HSplitContainer", EDSCALE_RND(p_config.increased_margin));
-		p_theme->set_constant("minimum_grab_thickness", "VSplitContainer", EDSCALE_RND(p_config.increased_margin));
+		const int minimum_grab_thickness = p_config.enable_touch_optimizations ? EDSCALE_RND(24) : EDSCALE_RND(p_config.increased_margin);
+		p_theme->set_constant("minimum_grab_thickness", "SplitContainer", minimum_grab_thickness);
+		p_theme->set_constant("minimum_grab_thickness", "HSplitContainer", minimum_grab_thickness);
+		p_theme->set_constant("minimum_grab_thickness", "VSplitContainer", minimum_grab_thickness);
 
 		// GridContainer.
 		p_theme->set_constant("v_separation", "GridContainer", Math::round(p_config.widget_margin.y - EDSCALE_RND(2)));

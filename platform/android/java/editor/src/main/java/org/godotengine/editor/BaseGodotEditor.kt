@@ -612,6 +612,13 @@ abstract class BaseGodotEditor : GodotActivity(), GameMenuFragment.GameMenuListe
 		// When the editor starts while already in portrait, onConfigurationChanged
 		// never fires, so push the initial orientation to the editor UI here.
 		if (!isLargeScreen && !isNativeXRDevice(applicationContext) && godot?.isEditorHint() == true) {
+			// Let the editor follow all four device orientations, so it can turn to
+			// landscape at any time and the system rotate button shows up.
+			if (godot?.isProjectManagerHint() != true) {
+				runOnUiThread {
+					allowAllDeviceOrientations()
+				}
+			}
 			currentOrientation = resources.configuration.orientation
 			godot?.runOnRenderThread {
 				EditorUtils.orientationChanged(currentOrientation == Configuration.ORIENTATION_PORTRAIT)
@@ -1129,13 +1136,17 @@ abstract class BaseGodotEditor : GodotActivity(), GameMenuFragment.GameMenuListe
 		}
 	}
 
+	private fun allowAllDeviceOrientations() {
+		super.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_USER)
+	}
+
 	private fun toggleEditorOrientation() {
 		if (distractionFreeModeEnabled) {
 			changingOrientationAllowed = true
 			requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
 		} else if (changingOrientationAllowed) {
 			// Return control to the device orientation instead of forcing landscape.
-			requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER
+			requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
 			changingOrientationAllowed = false
 		}
 	}

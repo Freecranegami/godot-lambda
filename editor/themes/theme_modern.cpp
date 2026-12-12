@@ -972,17 +972,20 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &p_theme, Edit
 		p_theme->set_icon("grabber", "VSplitContainer", p_theme->get_icon(SNAME("GuiVsplitter"), EditorStringName(EditorIcons)));
 		p_theme->set_icon("grabber", "HSplitContainer", p_theme->get_icon(SNAME("GuiHsplitter"), EditorStringName(EditorIcons)));
 
-		p_theme->set_constant("separation", "SplitContainer", EDSCALE_RND(p_config.base_margin * 0.75));
-		p_theme->set_constant("separation", "HSplitContainer", EDSCALE_RND(p_config.base_margin * 0.75));
-		p_theme->set_constant("separation", "VSplitContainer", EDSCALE_RND(p_config.base_margin * 0.75));
+		// Touch screens need a wide split handle, otherwise it cannot be grabbed with a finger.
+		const int split_separation = p_config.enable_touch_optimizations ? EDSCALE_RND(24) : EDSCALE_RND(p_config.base_margin * 0.75);
+		p_theme->set_constant("separation", "SplitContainer", split_separation);
+		p_theme->set_constant("separation", "HSplitContainer", split_separation);
+		p_theme->set_constant("separation", "VSplitContainer", split_separation);
 
 		p_theme->set_constant("autohide", "SplitContainer", 1);
 		p_theme->set_constant("autohide", "HSplitContainer", 1);
 		p_theme->set_constant("autohide", "VSplitContainer", 1);
 
-		p_theme->set_constant("minimum_grab_thickness", "SplitContainer", EDSCALE_RND(p_config.base_margin * 2));
-		p_theme->set_constant("minimum_grab_thickness", "HSplitContainer", EDSCALE_RND(p_config.base_margin * 2));
-		p_theme->set_constant("minimum_grab_thickness", "VSplitContainer", EDSCALE_RND(p_config.base_margin * 2));
+		const int minimum_grab_thickness = p_config.enable_touch_optimizations ? EDSCALE_RND(24) : EDSCALE_RND(p_config.base_margin * 2);
+		p_theme->set_constant("minimum_grab_thickness", "SplitContainer", minimum_grab_thickness);
+		p_theme->set_constant("minimum_grab_thickness", "HSplitContainer", minimum_grab_thickness);
+		p_theme->set_constant("minimum_grab_thickness", "VSplitContainer", minimum_grab_thickness);
 
 		// GridContainer.
 		p_theme->set_constant("v_separation", "GridContainer", Math::round(p_config.widget_margin.y - EDSCALE_RND(2)));
@@ -1145,7 +1148,10 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &p_theme, Edit
 		Ref<StyleBoxFlat> grabber_hl_style = p_config.base_style->duplicate();
 		grabber_hl_style->set_bg_color(p_config.mono_color * Color(1, 1, 1, 0.5));
 
-		int scroll_margin = EDSCALE_RND(p_config.enable_touch_optimizations ? 13 : 3);
+		const bool touch_scroll = p_config.enable_touch_optimizations;
+		// A wider track and an inset grabber are easier to hold with a finger.
+		int scroll_margin = EDSCALE_RND(touch_scroll ? 20 : 3);
+		const int scroll_padding = touch_scroll ? EDSCALE_RND(8) : EDSCALE_RND(p_config.base_margin);
 
 		// HScrollBar.
 
@@ -1165,8 +1171,8 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &p_theme, Edit
 		p_theme->set_icon("decrement_highlight", "HScrollBar", empty_icon);
 		p_theme->set_icon("decrement_pressed", "HScrollBar", empty_icon);
 
-		p_theme->set_constant("padding_top", "HScrollBar", EDSCALE_RND(p_config.base_margin));
-		p_theme->set_constant("padding_bottom", "HScrollBar", EDSCALE_RND(p_config.base_margin));
+		p_theme->set_constant("padding_top", "HScrollBar", scroll_padding);
+		p_theme->set_constant("padding_bottom", "HScrollBar", scroll_padding);
 
 		// VScrollBar.
 
@@ -1186,8 +1192,8 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &p_theme, Edit
 		p_theme->set_icon("decrement_highlight", "VScrollBar", empty_icon);
 		p_theme->set_icon("decrement_pressed", "VScrollBar", empty_icon);
 
-		p_theme->set_constant("padding_left", "VScrollBar", EDSCALE_RND(p_config.base_margin));
-		p_theme->set_constant("padding_right", "VScrollBar", EDSCALE_RND(p_config.base_margin));
+		p_theme->set_constant("padding_left", "VScrollBar", scroll_padding);
+		p_theme->set_constant("padding_right", "VScrollBar", scroll_padding);
 
 		// Slider
 		const int background_margin = MAX(2, p_config.base_margin / 2);

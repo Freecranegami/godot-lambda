@@ -2352,9 +2352,7 @@ void Window::_popup_base(const Rect2i &p_screen_rect) {
 		set_position((parent_rect.size - size) / 2);
 	}
 	if (parent_rect != Rect2i() && is_clamped_to_embedder() && is_embedded()) {
-		Rect2i new_rect = fit_rect_in_parent(Rect2i(position, size), parent_rect);
-		set_position(new_rect.position);
-		set_size(new_rect.size);
+		fit_rect_to_embedder(parent_rect);
 	}
 
 	_post_popup();
@@ -2424,6 +2422,39 @@ Rect2i Window::fit_rect_in_parent(Rect2i p_rect, const Rect2i &p_parent_rect) co
 	}
 
 	return p_rect;
+}
+
+void Window::fit_rect_to_embedder(const Rect2i &p_parent_rect) {
+	ERR_MAIN_THREAD_GUARD;
+	if (!is_embedded() || !clamp_to_embedder || p_parent_rect.size.x <= 0 || p_parent_rect.size.y <= 0) {
+		return;
+	}
+
+	// Restore the content scale used before the content was shrunk to fit.
+	if (embedder_fit_active) {
+		embedder_fit_active = false;
+		set_content_scale_factor(embedder_fit_base_content_scale);
+	}
+
+	Size2 contents = get_contents_minimum_size();
+	if (contents.x > 0 && contents.y > 0) {
+		real_t fit_scale = MIN(p_parent_rect.size.x / contents.x, p_parent_rect.size.y / contents.y);
+		real_t base_scale = content_scale_factor;
+		if (fit_scale < base_scale - 0.001) {
+			embedder_fit_base_content_scale = base_scale;
+			embedder_fit_active = true;
+			set_content_scale_factor(MAX(fit_scale, 0.3));
+		}
+	}
+
+	Rect2i rect = Rect2i(position, size);
+	rect.size = rect.size.min(p_parent_rect.size);
+	rect = fit_rect_in_parent(rect, p_parent_rect);
+	set_position(rect.position);
+	if (rect.size != size) {
+		set_size(rect.size);
+		set_position(rect.position);
+	}
 }
 
 Size2 Window::get_contents_minimum_size() const {

@@ -148,6 +148,8 @@ private:
 	bool updating_child_controls = false;
 	bool updating_embedded_window = false;
 	bool clamp_to_embedder = false;
+	bool embedder_fit_active = false;
+	real_t embedder_fit_base_content_scale = 1.0;
 	bool unparent_when_invisible = false;
 	bool keep_title_visible = false;
 
@@ -448,6 +450,7 @@ public:
 	void popup_exclusive_centered_clamped(Node *p_from_node, const Size2i &p_size = Size2i(), float p_fallback_ratio = 0.75);
 
 	Rect2i fit_rect_in_parent(Rect2i p_rect, const Rect2i &p_parent_rect) const;
+	void fit_rect_to_embedder(const Rect2i &p_parent_rect);
 	Size2 get_contents_minimum_size() const;
 	Size2 get_clamped_minimum_size() const;
 

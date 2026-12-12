@@ -36,6 +36,7 @@
 #include "scene/gui/box_container.h"
 #include "scene/gui/button.h"
 #include "scene/gui/color_rect.h"
+#include "scene/gui/scroll_container.h"
 #include "scene/gui/texture_rect.h"
 #include "scene/resources/style_box_flat.h"
 #include "servers/display/display_server.h"
@@ -105,6 +106,7 @@ void TouchActionsPanel::_screen_orientation_changed(int p_new_orientation) {
 
 	box->set_vertical(!portrait_mode);
 	box->set_alignment(portrait_mode ? BoxContainer::ALIGNMENT_CENTER : BoxContainer::ALIGNMENT_BEGIN);
+	_update_scroll_mode();
 	panel_pos_button->set_visible(!portrait_mode);
 	separator->set_color(portrait_mode ? Color(0, 0, 0, 0) : Color(0.5, 0.5, 0.5));
 	get_parent()->move_child(this, portrait_mode ? 1 : embedded_panel_index);
@@ -228,6 +230,16 @@ void TouchActionsPanel::_lock_panel_toggled(bool p_pressed) {
 	queue_redraw();
 }
 
+void TouchActionsPanel::_update_scroll_mode() {
+	if (!scroll) {
+		return;
+	}
+	// In portrait the buttons sit in a row at the bottom, so they scroll sideways.
+	// In landscape they are a column on the side, so they scroll up and down.
+	scroll->set_horizontal_scroll_mode(portrait_mode ? ScrollContainer::SCROLL_MODE_AUTO : ScrollContainer::SCROLL_MODE_DISABLED);
+	scroll->set_vertical_scroll_mode(portrait_mode ? ScrollContainer::SCROLL_MODE_DISABLED : ScrollContainer::SCROLL_MODE_AUTO);
+}
+
 void TouchActionsPanel::_switch_embedded_panel_side() {
 	if (embedded_panel_index == 0) {
 		embedded_panel_index = 1;
@@ -262,13 +274,23 @@ TouchActionsPanel::TouchActionsPanel(bool p_floating) {
 
 	box = memnew(BoxContainer);
 	box->set_alignment(portrait_mode ? BoxContainer::ALIGNMENT_CENTER : BoxContainer::ALIGNMENT_BEGIN);
-	box->add_theme_constant_override("separation", 20);
+	box->add_theme_constant_override("separation", 12);
 	if (is_floating) {
 		box->set_vertical(EDITOR_DEF("_touch_actions_panel_vertical_layout", false));
 	} else {
 		box->set_vertical(true);
 	}
-	add_child(box);
+	if (is_floating) {
+		// Floating panels shrink to fit their content, so they don't need a scroll container.
+		add_child(box);
+	} else {
+		// Embedded panels can be taller than the screen, so keep every button reachable.
+		scroll = memnew(ScrollContainer);
+		scroll->set_follow_focus(true);
+		scroll->add_child(box);
+		add_child(scroll);
+		_update_scroll_mode();
+	}
 
 	if (is_floating) {
 		drag_handle = memnew(TextureRect);

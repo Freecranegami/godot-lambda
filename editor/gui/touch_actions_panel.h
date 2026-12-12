@@ -35,6 +35,7 @@
 class BoxContainer;
 class Button;
 class ColorRect;
+class ScrollContainer;
 class TextureRect;
 
 class TouchActionsPanel : public PanelContainer {
@@ -42,6 +43,7 @@ class TouchActionsPanel : public PanelContainer {
 
 private:
 	BoxContainer *box = nullptr;
+	ScrollContainer *scroll = nullptr;
 	Button *save_button = nullptr;
 	Button *delete_button = nullptr;
 	Button *undo_button = nullptr;
@@ -84,6 +86,7 @@ private:
 	void _switch_layout();
 	void _lock_panel_toggled(bool p_pressed);
 	void _switch_embedded_panel_side();
+	void _update_scroll_mode();
 
 	Button *_add_new_action_button(const String &p_shortcut, const String &p_name, Key p_keycode = Key::NONE);
 	void _add_new_modifier_button(Modifier p_modifier);
