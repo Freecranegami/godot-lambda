@@ -3,10 +3,10 @@
 #include "core/object/class_db.h"
 #include "scene/3d/light_3d.h"
 #include "scene/3d/world_environment.h"
+#include "scene/resources/3d/sky_material.h"
 #include "scene/resources/environment.h"
 #include "scene/resources/gradient.h"
 #include "scene/resources/sky.h"
-#include "scene/resources/3d/sky_material.h"
 
 namespace {
 const real_t DEGREES_PER_RADIAN = 180.0 / Math::PI;
