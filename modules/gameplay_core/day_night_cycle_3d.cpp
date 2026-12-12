@@ -188,9 +188,9 @@ void DayNightCycle3D::_apply_environment(real_t p_day_amount, real_t p_twilight)
 	if (fog_enabled) {
 		env->set_fog_enabled(true);
 		env->set_fog_light_color(night_fog_color.lerp(day_fog_color, p_day_amount));
-		env->set_fog_light_energy(Math::lerp(0.4, 1.0, p_day_amount));
+		env->set_fog_light_energy(Math::lerp(real_t(0.4), real_t(1.0), p_day_amount));
 		env->set_fog_density(Math::lerp(night_fog_density, day_fog_density, p_day_amount));
-		env->set_fog_sky_affect(Math::lerp(0.5, 0.0, p_day_amount));
+		env->set_fog_sky_affect(Math::lerp(real_t(0.5), real_t(0.0), p_day_amount));
 	} else {
 		env->set_fog_enabled(false);
 	}
