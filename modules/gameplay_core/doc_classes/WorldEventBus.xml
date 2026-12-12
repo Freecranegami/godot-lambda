@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldEventBus" inherits="Object" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Global event bus for gameplay events.
+	</brief_description>
+	<description>
+		[WorldEventBus] is a global singleton. Any system can emit a named event and any system can listen to it, so a sender does not need to know who reacts.
+		[codeblock]
+		# Send an alarm.
+		WorldEventBus.emit_event("alarm", global_position)
+
+		# React to it elsewhere.
+		func _ready():
+			WorldEventBus.event_emitted.connect(_on_event)
+
+		func _on_event(event, data):
+			if event == "alarm":
+				start_panic(data)
+		[/codeblock]
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="emit_event">
+			<return type="void" />
+			<param index="0" name="event" type="StringName" />
+			<param index="1" name="data" type="Variant" default="null" />
+			<description>
+				Emits [signal event_emitted] immediately.
+			</description>
+		</method>
+		<method name="emit_event_deferred">
+			<return type="void" />
+			<param index="0" name="event" type="StringName" />
+			<param index="1" name="data" type="Variant" default="null" />
+			<description>
+				Emits [signal event_emitted] at the end of the current frame.
+			</description>
+		</method>
+	</methods>
+	<signals>
+		<signal name="event_emitted">
+			<param index="0" name="event" type="StringName" />
+			<param index="1" name="data" type="Variant" />
+			<description>
+				Emitted for every event sent on the bus.
+			</description>
+		</signal>
+	</signals>
+	<constants>
+	</constants>
+</class>

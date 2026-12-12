@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="DayNightCycle3D" inherits="Node3D" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Moves a sun and a moon light and changes sky, fog and ambient light over a 24 hour day.
+	</brief_description>
+	<description>
+		[DayNightCycle3D] keeps a clock from 0 to 24 hours and applies it to the scene:
+		- The sun [DirectionalLight3D] rises at 06:00, is highest at 12:00 and sets at 18:00.
+		- The moon light fades in while the sun is below the horizon.
+		- Sky colors, ambient light and fog blend between day, dusk and night.
+		Assign [member sun_path], [member moon_path] and [member environment_path] in the inspector. The environment must have a [Sky] with a [ProceduralSkyMaterial] for the sky colors to change.
+		[codeblock]
+		# Move the clock to 18:30 and stop it there.
+		$DayNightCycle3D.auto_advance = false
+		$DayNightCycle3D.time_of_day = 18.5
+		[/codeblock]
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="auto_advance" type="bool" setter="set_auto_advance" getter="is_auto_advance_enabled" default="true">
+			If [code]true[/code], the clock moves forward during processing.
+		</member>
+		<member name="day_ambient_color" type="Color" setter="set_day_ambient_color" getter="get_day_ambient_color" default="Color(0.7, 0.8, 1, 1)">
+			Ambient light color at midday.
+		</member>
+		<member name="day_ambient_energy" type="float" setter="set_day_ambient_energy" getter="get_day_ambient_energy" default="0.7">
+			Ambient light energy at midday.
+		</member>
+		<member name="day_fog_color" type="Color" setter="set_day_fog_color" getter="get_day_fog_color" default="Color(0.7, 0.8, 0.9, 1)">
+			Fog color during the day.
+		</member>
+		<member name="day_fog_density" type="float" setter="set_day_fog_density" getter="get_day_fog_density" default="0.0">
+			Fog density during the day.
+		</member>
+		<member name="day_ground_color" type="Color" setter="set_day_ground_color" getter="get_day_ground_color" default="Color(0.2, 0.24, 0.2, 1)">
+			Ground color of the procedural sky during the day.
+		</member>
+		<member name="day_length_minutes" type="float" setter="set_day_length_minutes" getter="get_day_length_minutes" default="20.0">
+			Real minutes for one full 24 hour day. Set it to [code]0[/code] to stop the clock.
+		</member>
+		<member name="day_sky_horizon" type="Color" setter="set_day_sky_horizon" getter="get_day_sky_horizon" default="Color(0.68, 0.79, 0.9, 1)">
+			Sky horizon color during the day.
+		</member>
+		<member name="day_sky_top" type="Color" setter="set_day_sky_top" getter="get_day_sky_top" default="Color(0.24, 0.46, 0.78, 1)">
+			Sky top color during the day.
+		</member>
+		<member name="dusk_sky_horizon" type="Color" setter="set_dusk_sky_horizon" getter="get_dusk_sky_horizon" default="Color(0.98, 0.55, 0.3, 1)">
+			Sky horizon color at sunrise and sunset.
+		</member>
+		<member name="dusk_sky_top" type="Color" setter="set_dusk_sky_top" getter="get_dusk_sky_top" default="Color(0.25, 0.2, 0.42, 1)">
+			Sky top color at sunrise and sunset.
+		</member>
+		<member name="environment_path" type="NodePath" setter="set_environment_path" getter="get_environment_path" default="NodePath(&quot;&quot;)">
+			Path to the [WorldEnvironment] node that receives the sky, fog and ambient light changes.
+		</member>
+		<member name="fog_enabled" type="bool" setter="set_fog_enabled" getter="is_fog_enabled" default="true">
+			If [code]true[/code], the environment fog is enabled and follows the clock.
+		</member>
+		<member name="moon_energy" type="float" setter="set_moon_energy" getter="get_moon_energy" default="0.12">
+			Light energy of the moon at night.
+		</member>
+		<member name="moon_path" type="NodePath" setter="set_moon_path" getter="get_moon_path" default="NodePath(&quot;&quot;)">
+			Path to an optional moon [DirectionalLight3D]. The moon moves opposite to the sun.
+		</member>
+		<member name="night_ambient_color" type="Color" setter="set_night_ambient_color" getter="get_night_ambient_color" default="Color(0.2, 0.25, 0.4, 1)">
+			Ambient light color at night.
+		</member>
+		<member name="night_ambient_energy" type="float" setter="set_night_ambient_energy" getter="get_night_ambient_energy" default="0.15">
+			Ambient light energy at night.
+		</member>
+		<member name="night_fog_color" type="Color" setter="set_night_fog_color" getter="get_night_fog_color" default="Color(0.05, 0.06, 0.1, 1)">
+			Fog color at night.
+		</member>
+		<member name="night_fog_density" type="float" setter="set_night_fog_density" getter="get_night_fog_density" default="0.015">
+			Fog density at night.
+		</member>
+		<member name="night_ground_color" type="Color" setter="set_night_ground_color" getter="get_night_ground_color" default="Color(0.02, 0.02, 0.03, 1)">
+			Ground color of the procedural sky at night.
+		</member>
+		<member name="night_sky_horizon" type="Color" setter="set_night_sky_horizon" getter="get_night_sky_horizon" default="Color(0.05, 0.07, 0.12, 1)">
+			Sky horizon color at night.
+		</member>
+		<member name="night_sky_top" type="Color" setter="set_night_sky_top" getter="get_night_sky_top" default="Color(0.02, 0.03, 0.08, 1)">
+			Sky top color at night.
+		</member>
+		<member name="paused" type="bool" setter="set_paused" getter="is_paused" default="false">
+			If [code]true[/code], the clock stops but the current time is still applied.
+		</member>
+		<member name="sun_azimuth" type="float" setter="set_sun_azimuth" getter="get_sun_azimuth" default="0.0">
+			Rotation of the sun path around the vertical axis in degrees.
+		</member>
+		<member name="sun_color_gradient" type="Gradient" setter="set_sun_color_gradient" getter="get_sun_color_gradient">
+			Gradient for the sun light color. The left side is used near the horizon and the right side at midday.
+		</member>
+		<member name="sun_energy" type="float" setter="set_sun_energy" getter="get_sun_energy" default="1.3">
+			Light energy of the sun at midday.
+		</member>
+		<member name="sun_path" type="NodePath" setter="set_sun_path" getter="get_sun_path" default="NodePath(&quot;&quot;)">
+			Path to the sun [DirectionalLight3D].
+		</member>
+		<member name="time_of_day" type="float" setter="set_time_of_day" getter="get_time_of_day" default="12.0">
+			Current time of day in hours, from 0 to 24. Values wrap around.
+		</member>
+	</members>
+	<signals>
+		<signal name="hour_passed">
+			<param index="0" name="hour" type="int" />
+			<description>
+				Emitted when the clock enters a new hour.
+			</description>
+		</signal>
+		<signal name="time_changed">
+			<param index="0" name="hours" type="float" />
+			<description>
+				Emitted every time the clock moves.
+			</description>
+		</signal>
+	</signals>
+	<constants>
+	</constants>
+</class>

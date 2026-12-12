@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="Perception3D" inherits="Node3D" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Gives a character a vision cone, hearing and short term memory of targets.
+	</brief_description>
+	<description>
+		[Perception3D] looks for nodes in [member target_group] and reports the ones inside its vision cone. A ray cast can block the view behind walls. Sounds can be reported with [method report_sound]. Lost targets stay in memory for [member memory_duration] seconds.
+		[codeblock]
+		func _ready():
+			$Perception3D.target_spotted.connect(_on_target_spotted)
+			$Perception3D.target_lost.connect(_on_target_lost)
+
+		func _on_target_spotted(target):
+			print("I see ", target.name)
+
+		func _on_target_lost(target):
+			print("I lost ", target.name)
+		[/codeblock]
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="can_see" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="target" type="Node3D" />
+			<description>
+				Returns [code]true[/code] if the target is inside the vision cone and not blocked by an obstacle.
+			</description>
+		</method>
+		<method name="forget_target">
+			<return type="void" />
+			<param index="0" name="target" type="Node3D" />
+			<description>
+				Removes the target from the visible list and from memory.
+			</description>
+		</method>
+		<method name="get_target_memory" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="target" type="Node3D" />
+			<description>
+				Returns the seconds left in memory for the target, or [code]0[/code] if it is not remembered.
+			</description>
+		</method>
+		<method name="get_visible_targets" qualifiers="const">
+			<return type="Node3D[]" />
+			<description>
+				Returns all targets that are visible in the current scan.
+			</description>
+		</method>
+		<method name="is_target_remembered" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="target" type="Node3D" />
+			<description>
+				Returns [code]true[/code] if the target is still in memory.
+			</description>
+		</method>
+		<method name="report_sound">
+			<return type="void" />
+			<param index="0" name="position" type="Vector3" />
+			<param index="1" name="loudness" type="float" default="1.0" />
+			<description>
+				Reports a sound at a world position. Emits [signal sound_heard] when the sound is inside [member hearing_distance] multiplied by [param loudness].
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="collision_mask" type="int" setter="set_collision_mask" getter="get_collision_mask" default="1">
+			Physics layers that can block the line of sight.
+		</member>
+		<member name="eye_height" type="float" setter="set_eye_height" getter="get_eye_height" default="1.6">
+			Height of the eyes above the node origin, used for the ray cast.
+		</member>
+		<member name="hearing_distance" type="float" setter="set_hearing_distance" getter="get_hearing_distance" default="30.0">
+			Maximum distance of an audible sound with loudness 1.
+		</member>
+		<member name="line_of_sight_required" type="bool" setter="set_line_of_sight_required" getter="is_line_of_sight_required" default="true">
+			If [code]true[/code], a ray cast must reach the target before it counts as visible.
+		</member>
+		<member name="memory_duration" type="float" setter="set_memory_duration" getter="get_memory_duration" default="6.0">
+			Seconds a lost target stays in memory.
+		</member>
+		<member name="scan_interval" type="float" setter="set_scan_interval" getter="get_scan_interval" default="0.15">
+			Seconds between scans. A longer interval costs less.
+		</member>
+		<member name="target_group" type="StringName" setter="set_target_group" getter="get_target_group" default="&amp;&quot;perceivable&quot;">
+			Group of the nodes that can be seen.
+		</member>
+		<member name="vision_angle_degrees" type="float" setter="set_vision_angle_degrees" getter="get_vision_angle_degrees" default="110.0">
+			Full width of the vision cone in degrees. [code]360[/code] sees in all directions.
+		</member>
+		<member name="vision_distance" type="float" setter="set_vision_distance" getter="get_vision_distance" default="25.0">
+			Maximum seeing distance.
+		</member>
+	</members>
+	<signals>
+		<signal name="sound_heard">
+			<param index="0" name="position" type="Vector3" />
+			<param index="1" name="loudness" type="float" />
+			<description>
+				Emitted when a sound inside the hearing range is reported.
+			</description>
+		</signal>
+		<signal name="target_lost">
+			<param index="0" name="target" type="Node3D" />
+			<description>
+				Emitted when a target leaves the visible list.
+			</description>
+		</signal>
+		<signal name="target_spotted">
+			<param index="0" name="target" type="Node3D" />
+			<description>
+				Emitted when a target becomes visible for the first time.
+			</description>
+		</signal>
+	</signals>
+	<constants>
+	</constants>
+</class>

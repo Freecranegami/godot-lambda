@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldState" inherits="Resource" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Story flags, counters and inventories that can be saved as one versioned block.
+	</brief_description>
+	<description>
+		[WorldState] keeps the facts that must survive a save and load: named flags, integer counters and item inventories. Save files carry a version number, so an older save can be loaded after the game changes.
+		[codeblock]
+		var state := WorldState.new()
+		state.set_flag("quest_started")
+		state.add_counter("coins", 5)
+		state.add_item("player", "key", 2)
+		state.save_to_file("user://save_1.sav")
+
+		var loaded := WorldState.new()
+		if loaded.load_from_file("user://save_1.sav") == OK:
+			print(loaded.get_counter("coins"))
+		[/codeblock]
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="add_counter">
+			<return type="void" />
+			<param index="0" name="counter" type="StringName" />
+			<param index="1" name="delta" type="int" />
+			<description>
+				Adds [param delta] to the counter.
+			</description>
+		</method>
+		<method name="add_item">
+			<return type="void" />
+			<param index="0" name="inventory" type="StringName" />
+			<param index="1" name="item" type="StringName" />
+			<param index="2" name="count" type="int" default="1" />
+			<description>
+				Adds [param count] of an item to an inventory.
+			</description>
+		</method>
+		<method name="clear">
+			<return type="void" />
+			<description>
+				Removes all flags, counters and inventories.
+			</description>
+		</method>
+		<method name="erase_flag">
+			<return type="void" />
+			<param index="0" name="flag" type="StringName" />
+			<description>
+				Removes a flag and emits [signal flag_changed] with a [code]null[/code] value.
+			</description>
+		</method>
+		<method name="from_dict">
+			<return type="int" enum="Error" />
+			<param index="0" name="data" type="Dictionary" />
+			<description>
+				Loads the state from a dictionary made by [method to_dict]. Returns [constant OK] or an error when the version is missing or too new.
+			</description>
+		</method>
+		<method name="get_counter" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="counter" type="StringName" />
+			<description>
+				Returns the counter value, or [code]0[/code].
+			</description>
+		</method>
+		<method name="get_flag" qualifiers="const">
+			<return type="Variant" />
+			<param index="0" name="flag" type="StringName" />
+			<param index="1" name="default" type="Variant" default="null" />
+			<description>
+				Returns the flag value or [param default] when the flag is not set.
+			</description>
+		</method>
+		<method name="get_inventory" qualifiers="const">
+			<return type="Dictionary" />
+			<param index="0" name="inventory" type="StringName" />
+			<description>
+				Returns a copy of one inventory as a dictionary of item names to counts.
+			</description>
+		</method>
+		<method name="get_item_count" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="inventory" type="StringName" />
+			<param index="1" name="item" type="StringName" />
+			<description>
+				Returns how many of an item an inventory holds.
+			</description>
+		</method>
+		<method name="has_flag" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="flag" type="StringName" />
+			<description>
+				Returns [code]true[/code] when the flag is set.
+			</description>
+		</method>
+		<method name="load_from_file">
+			<return type="int" enum="Error" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Loads the state from a save file.
+			</description>
+		</method>
+		<method name="remove_item">
+			<return type="bool" />
+			<param index="0" name="inventory" type="StringName" />
+			<param index="1" name="item" type="StringName" />
+			<param index="2" name="count" type="int" default="1" />
+			<description>
+				Removes items when the inventory holds enough of them and returns [code]true[/code] on success.
+			</description>
+		</method>
+		<method name="save_to_file">
+			<return type="int" enum="Error" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Writes the state to a save file.
+			</description>
+		</method>
+		<method name="set_counter">
+			<return type="void" />
+			<param index="0" name="counter" type="StringName" />
+			<param index="1" name="value" type="int" />
+			<description>
+				Sets a counter and emits [signal counter_changed].
+			</description>
+		</method>
+		<method name="set_flag">
+			<return type="void" />
+			<param index="0" name="flag" type="StringName" />
+			<param index="1" name="value" type="Variant" default="true" />
+			<description>
+				Sets a flag and emits [signal flag_changed].
+			</description>
+		</method>
+		<method name="to_dict" qualifiers="const">
+			<return type="Dictionary" />
+			<description>
+				Returns the whole state as a dictionary with a version field.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="counters" type="Dictionary" setter="set_counters" getter="get_counters">
+			Named integer counters.
+		</member>
+		<member name="flags" type="Dictionary" setter="set_flags" getter="get_flags">
+			Named flags and their values.
+		</member>
+		<member name="inventories" type="Dictionary" setter="set_inventories" getter="get_inventories">
+			Inventories. Each one is a dictionary of item names to counts.
+		</member>
+	</members>
+	<signals>
+		<signal name="counter_changed">
+			<param index="0" name="counter" type="StringName" />
+			<param index="1" name="value" type="int" />
+			<description>
+				Emitted when a counter changes.
+			</description>
+		</signal>
+		<signal name="flag_changed">
+			<param index="0" name="flag" type="StringName" />
+			<param index="1" name="value" type="Variant" />
+			<description>
+				Emitted when a flag changes.
+			</description>
+		</signal>
+		<signal name="inventory_changed">
+			<param index="0" name="inventory" type="StringName" />
+			<param index="1" name="item" type="StringName" />
+			<param index="2" name="count" type="int" />
+			<description>
+				Emitted when an item count changes.
+			</description>
+		</signal>
+	</signals>
+	<constants>
+		<constant name="SAVE_VERSION" value="1">
+			Version written into every save block.
+		</constant>
+	</constants>
+</class>
