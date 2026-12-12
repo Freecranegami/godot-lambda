@@ -381,7 +381,9 @@ Rect2 SideDockTabContainer::get_floating_dock_rect(EditorDock *p_dock) {
 SideDockTabContainer::SideDockTabContainer(int p_slot, const Rect2i &p_slot_rect) :
 		DockTabContainer(p_slot) {
 	grid_rect = p_slot_rect;
-	set_custom_minimum_size(Size2(170 * EDSCALE, 0));
+	// Touch screens use narrower side docks, so the main screen keeps usable space.
+	const int side_min_width = EDITOR_GET("interface/touchscreen/enable_touch_optimizations") ? 130 : 170;
+	set_custom_minimum_size(Size2(side_min_width * EDSCALE, 0));
 	set_v_size_flags(Control::SIZE_EXPAND_FILL);
 	set_use_hidden_tabs_for_min_size(true);
 }

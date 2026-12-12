@@ -227,7 +227,12 @@ public class GodotIO {
 		if (topView != null) {
 			int insetTypes;
 			if (godot.isInImmersiveMode()) {
-				insetTypes = WindowInsetsCompat.Type.displayCutout();
+				if (godot.isEditorHint()) {
+					// The editor keeps the navigation bar in fullscreen, so its insets apply.
+					insetTypes = WindowInsetsCompat.Type.navigationBars() | WindowInsetsCompat.Type.displayCutout();
+				} else {
+					insetTypes = WindowInsetsCompat.Type.displayCutout();
+				}
 			} else {
 				insetTypes = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout();
 			}

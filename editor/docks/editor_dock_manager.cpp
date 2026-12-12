@@ -53,6 +53,10 @@
 
 void DockSplitContainer::_notification(int p_what) {
 	switch (p_what) {
+		case NOTIFICATION_RESIZED: {
+			// The children are placed after this notification, so clamp on the next idle frame.
+			callable_mp(this, &DockSplitContainer::_clamp_offsets).call_deferred();
+		} break;
 		case EditorSettings::NOTIFICATION_EDITOR_SETTINGS_CHANGED: {
 			if (!EditorSettings::get_singleton()->check_changed_settings_in_group("interface/touchscreen")) {
 				return;
@@ -60,6 +64,23 @@ void DockSplitContainer::_notification(int p_what) {
 			set_touch_dragger_enabled(EDITOR_GET("interface/touchscreen/enable_touch_optimizations"));
 		} break;
 	}
+}
+
+void DockSplitContainer::_clamp_offsets() {
+	if (clamping_offsets || is_collapsed()) {
+		return;
+	}
+	const PackedInt32Array offsets = get_split_offsets();
+	if (offsets.is_empty()) {
+		return;
+	}
+
+	clamping_offsets = true;
+	// Saved offsets from a wide screen can push a dock column fully off a narrow
+	// screen, for example the right docks in portrait. Pull the splits back so
+	// every visible column keeps its minimum size inside the container.
+	clamp_split_offset(0);
+	clamping_offsets = false;
 }
 
 void DockSplitContainer::_update_visibility() {
@@ -429,6 +450,11 @@ void EditorDockManager::_update_dirty_dock_tabs() {
 }
 
 void EditorDockManager::save_docks_to_config(Ref<ConfigFile> p_layout, const String &p_section) const {
+	if (portrait_layout) {
+		// The portrait grouping is temporary. Keep the desktop dock arrangement.
+		return;
+	}
+
 	// Save docks by dock slot.
 	for (int i = 0; i < EditorDock::DOCK_SLOT_MAX; i++) {
 		dock_slots[i]->save_docks_to_config(p_layout, p_section);
@@ -633,6 +659,52 @@ void EditorDockManager::load_docks_from_config(Ref<ConfigFile> p_layout, const S
 	}
 
 	update_docks_menu();
+
+	// Reapply the portrait grouping after the saved layout was loaded.
+	portrait_layout = false;
+	set_portrait_layout(EditorNode::get_singleton()->is_portrait());
+}
+
+void EditorDockManager::set_portrait_layout(bool p_portrait) {
+	if (portrait_layout == p_portrait) {
+		return;
+	}
+	portrait_layout = p_portrait;
+
+	if (p_portrait) {
+		// A portrait screen is too narrow for two dock columns. Group every open
+		// side dock into the left column, so all of them stay visible and the
+		// main screen keeps the rest of the width.
+		portrait_saved_slots.clear();
+		for (EditorDock *dock : all_docks) {
+			if (!dock->is_open || dock->dock_window) {
+				continue;
+			}
+			const int slot = dock->dock_slot_index;
+			if (slot == EditorDock::DOCK_SLOT_NONE || slot == EditorDock::DOCK_SLOT_BOTTOM || slot == EditorDock::DOCK_SLOT_BOTTOM_L || slot == EditorDock::DOCK_SLOT_BOTTOM_R || slot == EditorDock::DOCK_SLOT_MAIN_SCREEN) {
+				continue;
+			}
+			const bool lower = slot == EditorDock::DOCK_SLOT_LEFT_BL || slot == EditorDock::DOCK_SLOT_RIGHT_BL || slot == EditorDock::DOCK_SLOT_LEFT_BR || slot == EditorDock::DOCK_SLOT_RIGHT_BR;
+			const int target_slot = lower ? EditorDock::DOCK_SLOT_LEFT_BL : EditorDock::DOCK_SLOT_LEFT_UL;
+			if (slot == target_slot) {
+				continue;
+			}
+			DockTabContainer *target = dock_slots[target_slot];
+			portrait_saved_slots[dock] = slot;
+			_move_dock(dock, target, target->get_tab_count(), false);
+		}
+	} else {
+		for (KeyValue<EditorDock *, int> &E : portrait_saved_slots) {
+			EditorDock *dock = E.key;
+			if (!all_docks.has(dock) || !dock->is_open) {
+				continue;
+			}
+			_move_dock(dock, dock_slots[E.value], dock_slots[E.value]->get_tab_count(), false);
+		}
+		portrait_saved_slots.clear();
+	}
+
+	_update_layout();
 }
 
 void EditorDockManager::set_dock_slot_highlighted(int p_slot, bool p_highlighted) {
@@ -698,7 +770,20 @@ void EditorDockManager::open_dock(EditorDock *p_dock, bool p_set_current) {
 
 	// Open dock to its previous location.
 	if (p_dock->dock_slot_index != EditorDock::DOCK_SLOT_NONE) {
-		DockTabContainer *slot = dock_slots[p_dock->dock_slot_index];
+		int slot_index = p_dock->dock_slot_index;
+		if (portrait_layout) {
+			// Portrait keeps one dock column, so open side docks in the left column.
+			const bool side_dock = slot_index != EditorDock::DOCK_SLOT_BOTTOM && slot_index != EditorDock::DOCK_SLOT_BOTTOM_L && slot_index != EditorDock::DOCK_SLOT_BOTTOM_R && slot_index != EditorDock::DOCK_SLOT_MAIN_SCREEN;
+			if (side_dock) {
+				const bool lower = slot_index == EditorDock::DOCK_SLOT_LEFT_BL || slot_index == EditorDock::DOCK_SLOT_RIGHT_BL || slot_index == EditorDock::DOCK_SLOT_LEFT_BR || slot_index == EditorDock::DOCK_SLOT_RIGHT_BR;
+				const int target_slot = lower ? EditorDock::DOCK_SLOT_LEFT_BL : EditorDock::DOCK_SLOT_LEFT_UL;
+				if (slot_index != target_slot) {
+					portrait_saved_slots[p_dock] = slot_index;
+					slot_index = target_slot;
+				}
+			}
+		}
+		DockTabContainer *slot = dock_slots[slot_index];
 		int tab_index = p_dock->previous_tab_index;
 		if (tab_index < 0) {
 			tab_index = slot->get_tab_count();

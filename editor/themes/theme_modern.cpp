@@ -972,8 +972,9 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &p_theme, Edit
 		p_theme->set_icon("grabber", "VSplitContainer", p_theme->get_icon(SNAME("GuiVsplitter"), EditorStringName(EditorIcons)));
 		p_theme->set_icon("grabber", "HSplitContainer", p_theme->get_icon(SNAME("GuiHsplitter"), EditorStringName(EditorIcons)));
 
-		// Touch screens need a wide split handle, otherwise it cannot be grabbed with a finger.
-		const int split_separation = p_config.enable_touch_optimizations ? EDSCALE_RND(24) : EDSCALE_RND(p_config.base_margin * 0.75);
+		// Keep the split handle as thin as before. Touch screens only get a wider
+		// grab area, so the handle is easy to hold without taking space from the docks.
+		const int split_separation = EDSCALE_RND(p_config.base_margin * 0.75);
 		p_theme->set_constant("separation", "SplitContainer", split_separation);
 		p_theme->set_constant("separation", "HSplitContainer", split_separation);
 		p_theme->set_constant("separation", "VSplitContainer", split_separation);
@@ -982,7 +983,7 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &p_theme, Edit
 		p_theme->set_constant("autohide", "HSplitContainer", 1);
 		p_theme->set_constant("autohide", "VSplitContainer", 1);
 
-		const int minimum_grab_thickness = p_config.enable_touch_optimizations ? EDSCALE_RND(24) : EDSCALE_RND(p_config.base_margin * 2);
+		const int minimum_grab_thickness = p_config.enable_touch_optimizations ? split_separation + EDSCALE_RND(8) : EDSCALE_RND(p_config.base_margin * 2);
 		p_theme->set_constant("minimum_grab_thickness", "SplitContainer", minimum_grab_thickness);
 		p_theme->set_constant("minimum_grab_thickness", "HSplitContainer", minimum_grab_thickness);
 		p_theme->set_constant("minimum_grab_thickness", "VSplitContainer", minimum_grab_thickness);
@@ -1149,9 +1150,10 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &p_theme, Edit
 		grabber_hl_style->set_bg_color(p_config.mono_color * Color(1, 1, 1, 0.5));
 
 		const bool touch_scroll = p_config.enable_touch_optimizations;
-		// A wider track and an inset grabber are easier to hold with a finger.
-		int scroll_margin = EDSCALE_RND(touch_scroll ? 20 : 3);
-		const int scroll_padding = touch_scroll ? EDSCALE_RND(8) : EDSCALE_RND(p_config.base_margin);
+		// Keep the scrollbar as thin as before. It is only a little thicker on touch
+		// screens, so it does not eat space inside the docks.
+		int scroll_margin = EDSCALE_RND(touch_scroll ? 15 : 3);
+		const int scroll_padding = EDSCALE_RND(p_config.base_margin);
 
 		// HScrollBar.
 

@@ -50,10 +50,12 @@ class DockSplitContainer : public SplitContainer {
 
 private:
 	bool is_updating = false;
+	bool clamping_offsets = false;
 
 protected:
 	void _notification(int p_what);
 	void _update_visibility();
+	void _clamp_offsets();
 
 	virtual void add_child_notify(Node *p_child) override;
 	virtual void remove_child_notify(Node *p_child) override;
@@ -106,6 +108,10 @@ private:
 	EditorDock *dock_tab_dragged = nullptr;
 	bool docks_visible = true;
 	bool forced_focus = false;
+
+	// Docks grouped into one column while the Android editor is in portrait.
+	HashMap<EditorDock *, int> portrait_saved_slots;
+	bool portrait_layout = false;
 
 	DockContextPopup *dock_context_popup = nullptr;
 	PopupMenu *docks_menu = nullptr;
@@ -164,6 +170,8 @@ public:
 
 	void set_docks_visible(bool p_show);
 	bool are_docks_visible() const;
+
+	void set_portrait_layout(bool p_portrait);
 
 	void add_dock(EditorDock *p_dock);
 	void remove_dock(EditorDock *p_dock);

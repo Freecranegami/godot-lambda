@@ -8523,6 +8523,7 @@ void EditorNode::_touch_actions_panel_mode_changed() {
 void EditorNode::_screen_orientation_changed(int p_new_orientation) {
 	portrait_mode = p_new_orientation == DisplayServerEnums::SENSOR_ORIENTATION_PORTRAIT;
 	vk_spacer->set_custom_minimum_size(Size2()); // Reset size.
+	editor_dock_manager->set_portrait_layout(portrait_mode);
 }
 #endif
 
