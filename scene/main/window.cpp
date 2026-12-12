@@ -2449,26 +2449,21 @@ void Window::fit_rect_to_embedder(const Rect2i &p_parent_rect) {
 
 	// The title bar stays visible, so the window cannot use the full height.
 	const int title_height = get_flag(Window::FLAG_BORDERLESS) ? 0 : theme_cache.title_height;
-	const Rect2i area = p_parent_rect;
-	Size2i new_size = size.min(area.size);
-	if (title_height > 0 && new_size.y > area.size.y - title_height) {
-		new_size.y = MAX(area.size.y - title_height, 1);
+	Rect2i rect = Rect2i(position, size);
+	rect.size = rect.size.min(p_parent_rect.size);
+	if (title_height > 0 && rect.size.y > p_parent_rect.size.y - title_height) {
+		rect.size.y = MAX(p_parent_rect.size.y - title_height, 1);
 	}
 
-	// Clamp the position last, after the size is final. A window that exactly fills
-	// the area would otherwise keep its old position and stick out of the screen,
-	// which happened in landscape after the size was reduced.
-	const int max_x = MAX(area.position.x, area.position.x + area.size.x - new_size.x);
-	const int max_y = MAX(area.position.y, area.position.y + area.size.y - new_size.y);
-	Point2i new_position = position;
-	new_position.x = CLAMP(new_position.x, area.position.x, max_x);
-	new_position.y = CLAMP(new_position.y, area.position.y, max_y);
+	// Fit the position to the final size, so a window that fills the area cannot
+	// keep its old position and stick out of the screen.
+	rect = fit_rect_in_parent(rect, p_parent_rect);
 
-	if (new_size != size) {
-		set_size(new_size);
+	if (rect.size != size) {
+		set_size(rect.size);
 	}
-	if (new_position != position) {
-		set_position(new_position);
+	if (rect.position != position) {
+		set_position(rect.position);
 	}
 }
 
