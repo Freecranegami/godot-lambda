@@ -50,12 +50,21 @@ jobs:
       - name: Setup Python and SCons
         uses: ./.github/actions/godot-deps
 
+      - name: Restore build cache
+        uses: ./.github/actions/godot-cache-restore
+        continue-on-error: true
+
       - name: Compilation
         uses: ./.github/actions/godot-build
         with:
           scons-flags: ${{ env.SCONS_FLAGS }}
           platform: linuxbsd
           target: editor
+
+      - name: Save build cache
+        if: always()
+        uses: ./.github/actions/godot-cache-save
+        continue-on-error: true
 
       - name: Upload editor
         uses: ./.github/actions/upload-artifact
@@ -90,12 +99,21 @@ jobs:
       - name: Setup Python and SCons
         uses: ./.github/actions/godot-deps
 
+      - name: Restore build cache
+        uses: ./.github/actions/godot-cache-restore
+        continue-on-error: true
+
       - name: Compilation
         uses: ./.github/actions/godot-build
         with:
           scons-flags: ${{ env.SCONS_FLAGS }} arch=arm64 accesskit=no
           platform: android
           target: editor
+
+      - name: Save build cache
+        if: always()
+        uses: ./.github/actions/godot-cache-save
+        continue-on-error: true
 
       - name: Generate Android editor APK
         env:
