@@ -175,11 +175,9 @@ private:
 	void _pre_opaque_render(RenderDataRD *p_render_data);
 
 	// Volumetric fog (froxels). Mobile has no cluster builder, so the fog compute pass iterates the light buffers directly.
-	enum {
-		VOLUMETRIC_FOG_MAX_OMNI_LIGHTS = 16,
-		VOLUMETRIC_FOG_MAX_SPOT_LIGHTS = 16,
-		VOLUMETRIC_FOG_MAX_AREA_LIGHTS = 8,
-	};
+	static constexpr uint32_t VOLUMETRIC_FOG_MAX_OMNI_LIGHTS = 16;
+	static constexpr uint32_t VOLUMETRIC_FOG_MAX_SPOT_LIGHTS = 16;
+	static constexpr uint32_t VOLUMETRIC_FOG_MAX_AREA_LIGHTS = 8;
 	void _update_volumetric_fog(Ref<RenderSceneBuffersRD> p_render_buffers, RID p_environment, const Projection &p_cam_projection, const Transform3D &p_cam_transform, const Transform3D &p_prev_cam_inv_transform, RID p_shadow_atlas, int p_directional_light_count, bool p_use_directional_shadows, int p_positional_light_count, const PagedArray<RID> &p_fog_volumes);
 
 	uint64_t lightmap_texture_array_version = 0xFFFFFFFF;
