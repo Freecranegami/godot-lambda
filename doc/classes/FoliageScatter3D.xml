@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="FoliageScatter3D" inherits="Node3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Scatters a mesh as chunked, distance-culled foliage.
+	</brief_description>
+	<description>
+		Places many copies of a [member mesh] inside a rectangular area. The instances are grouped into square chunks, and each chunk is drawn with its own [MultiMesh]. The renderer culls chunks that are outside the view, switches them to [member lod_mesh] beyond [member lod_distance], and hides them beyond [member max_distance]. This keeps large amounts of grass, rocks or bushes cheap on mobile hardware.
+		[b]Setting up:[/b] add a [FoliageScatter3D] node, assign a [member mesh], and adjust [member area_size] and [member instance_count]. Optionally assign a simpler [member lod_mesh] (a crossed-quad billboard works well for plants).
+		[b]Example:[/b]
+		[codeblock]
+		var foliage = FoliageScatter3D.new()
+		foliage.mesh = preload("res://grass_tuft.tres")
+		foliage.area_size = Vector2(100, 100)
+		foliage.instance_count = 5000
+		add_child(foliage)
+		[/codeblock]
+		[b]Note:[/b] Distances are measured to the center of each chunk, so a larger [member chunk_size] makes culling less precise.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="clear_custom_transforms">
+			<return type="void" />
+			<description>
+				Removes the custom transforms, so instances are generated randomly from the distribution properties again.
+			</description>
+		</method>
+		<method name="get_chunk_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of chunk nodes currently built, counting the LOD chunks.
+			</description>
+		</method>
+		<method name="rebuild">
+			<return type="void" />
+			<description>
+				Rebuilds all chunks immediately. This happens automatically, deferred, when a property changes.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="area_size" type="Vector2" setter="set_area_size" getter="get_area_size" default="Vector2(50, 50)">
+			Size of the rectangular area on the local XZ plane that instances are scattered in, centered on the node.
+		</member>
+		<member name="cast_shadows" type="bool" setter="set_cast_shadows" getter="get_cast_shadows" default="false">
+			If [code]true[/code], the near mesh casts shadows. The [member lod_mesh] never casts shadows.
+		</member>
+		<member name="chunk_size" type="float" setter="set_chunk_size" getter="get_chunk_size" default="16.0">
+			Side length of a culling chunk, in meters. Smaller chunks cull more tightly but create more draw calls.
+		</member>
+		<member name="custom_transforms" type="Array" setter="set_custom_transforms" getter="get_custom_transforms" default="[]">
+			If not empty, these local transforms are used instead of random scattering.
+		</member>
+		<member name="fade_margin" type="float" setter="set_fade_margin" getter="get_fade_margin" default="4.0">
+			Distance over which chunks fade at the [member lod_distance] and [member max_distance] boundaries. Set to [code]0[/code] to disable fading.
+		</member>
+		<member name="instance_count" type="int" setter="set_instance_count" getter="get_instance_count" default="1000">
+			Number of instances to generate randomly.
+		</member>
+		<member name="lod_distance" type="float" setter="set_lod_distance" getter="get_lod_distance" default="30.0">
+			Distance beyond which [member lod_mesh] is used. Must be smaller than [member max_distance].
+		</member>
+		<member name="lod_mesh" type="Mesh" setter="set_lod_mesh" getter="get_lod_mesh">
+			Optional cheaper mesh used beyond [member lod_distance].
+		</member>
+		<member name="max_distance" type="float" setter="set_max_distance" getter="get_max_distance" default="120.0">
+			Distance beyond which chunks are not drawn.
+		</member>
+		<member name="max_scale" type="float" setter="set_max_scale" getter="get_max_scale" default="1.2">
+			Largest random uniform scale.
+		</member>
+		<member name="mesh" type="Mesh" setter="set_mesh" getter="get_mesh">
+			The mesh to scatter.
+		</member>
+		<member name="min_scale" type="float" setter="set_min_scale" getter="get_min_scale" default="0.8">
+			Smallest random uniform scale.
+		</member>
+		<member name="random_seed" type="int" setter="set_random_seed" getter="get_random_seed" default="0">
+			Seed for random placement. The same seed gives the same layout.
+		</member>
+		<member name="random_yaw" type="bool" setter="set_random_yaw" getter="get_random_yaw" default="true">
+			If [code]true[/code], instances are rotated randomly around the Y axis.
+		</member>
+	</members>
+</class>
