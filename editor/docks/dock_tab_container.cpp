@@ -378,12 +378,20 @@ Rect2 SideDockTabContainer::get_floating_dock_rect(EditorDock *p_dock) {
 	return Rect2(get_screen_position() + Vector2(0, tab_bar_height), get_size() - Vector2(0, tab_bar_height));
 }
 
+void SideDockTabContainer::set_portrait_mode(bool p_portrait) {
+	// Touch screens use narrower side docks, so the main screen keeps usable space.
+	// Portrait screens go narrower still.
+	int side_min_width = EDITOR_GET("interface/touchscreen/enable_touch_optimizations") ? 130 : 170;
+	if (p_portrait) {
+		side_min_width = 96;
+	}
+	set_custom_minimum_size(Size2(side_min_width * EDSCALE, 0));
+}
+
 SideDockTabContainer::SideDockTabContainer(int p_slot, const Rect2i &p_slot_rect) :
 		DockTabContainer(p_slot) {
 	grid_rect = p_slot_rect;
-	// Touch screens use narrower side docks, so the main screen keeps usable space.
-	const int side_min_width = EDITOR_GET("interface/touchscreen/enable_touch_optimizations") ? 130 : 170;
-	set_custom_minimum_size(Size2(side_min_width * EDSCALE, 0));
+	set_portrait_mode(false);
 	set_v_size_flags(Control::SIZE_EXPAND_FILL);
 	set_use_hidden_tabs_for_min_size(true);
 }

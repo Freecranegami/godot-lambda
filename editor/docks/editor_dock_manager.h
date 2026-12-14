@@ -112,6 +112,8 @@ private:
 	// Docks grouped into one column while the Android editor is in portrait.
 	HashMap<EditorDock *, int> portrait_saved_slots;
 	bool portrait_layout = false;
+	// Landscape split offsets of the main dock split, restored when leaving portrait.
+	PackedInt32Array portrait_saved_hsplit_offsets;
 
 	DockContextPopup *dock_context_popup = nullptr;
 	PopupMenu *docks_menu = nullptr;

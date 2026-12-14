@@ -307,6 +307,7 @@ private:
 	Control *vk_spacer = nullptr;
 	int last_vk_height = -1;
 	void _screen_orientation_changed(int p_new_orientation);
+	void _update_portrait_mode();
 #endif
 
 	bool portrait_mode = false;

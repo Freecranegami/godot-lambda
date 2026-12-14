@@ -137,6 +137,9 @@ class SideDockTabContainer : public DockTabContainer {
 public:
 	virtual Rect2 get_floating_dock_rect(EditorDock *p_dock) override;
 
+	// Portrait screens are narrow, so side docks may shrink further to leave room for the main screen.
+	void set_portrait_mode(bool p_portrait);
+
 	SideDockTabContainer(int p_slot, const Rect2i &p_slot_rect);
 };
 

@@ -671,7 +671,16 @@ void EditorDockManager::set_portrait_layout(bool p_portrait) {
 	}
 	portrait_layout = p_portrait;
 
+	// Side docks may shrink in portrait to leave room for the main screen.
+	for (int i = 0; i < EditorDock::DOCK_SLOT_MAX; i++) {
+		if (SideDockTabContainer *side = Object::cast_to<SideDockTabContainer>(dock_slots[i])) {
+			side->set_portrait_mode(p_portrait);
+		}
+	}
+
 	if (p_portrait) {
+		portrait_saved_hsplit_offsets = main_hsplit->get_split_offsets();
+
 		// A portrait screen is too narrow for two dock columns. Group every open
 		// side dock into the left column, so all of them stay visible and the
 		// main screen keeps the rest of the width.
@@ -693,6 +702,15 @@ void EditorDockManager::set_portrait_layout(bool p_portrait) {
 			portrait_saved_slots[dock] = slot;
 			_move_dock(dock, target, target->get_tab_count(), false);
 		}
+
+		// Only the left column is left, so it needs a single offset. Keep it narrow,
+		// the main screen gets the rest of the width.
+		Size2 area = main_hsplit->get_size();
+		if (area.x <= 0) {
+			area = EditorNode::get_singleton()->get_window()->get_size();
+		}
+		const int dock_width = CLAMP(int(area.x * 0.3), int(96 * EDSCALE), int(180 * EDSCALE));
+		main_hsplit->set_split_offsets({ dock_width });
 	} else {
 		for (KeyValue<EditorDock *, int> &E : portrait_saved_slots) {
 			EditorDock *dock = E.key;
@@ -702,6 +720,11 @@ void EditorDockManager::set_portrait_layout(bool p_portrait) {
 			_move_dock(dock, dock_slots[E.value], dock_slots[E.value]->get_tab_count(), false);
 		}
 		portrait_saved_slots.clear();
+
+		if (!portrait_saved_hsplit_offsets.is_empty()) {
+			main_hsplit->set_split_offsets(portrait_saved_hsplit_offsets);
+		}
+		portrait_saved_hsplit_offsets.clear();
 	}
 
 	_update_layout();

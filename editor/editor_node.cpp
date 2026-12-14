@@ -1027,6 +1027,8 @@ void EditorNode::_notification(int p_what) {
 				DisplayServer::get_singleton()->window_set_mode(DisplayServerEnums::WINDOW_MODE_FULLSCREEN);
 			}
 			DisplayServer::get_singleton()->connect("orientation_changed", callable_mp(this, &EditorNode::_screen_orientation_changed));
+			get_tree()->get_root()->connect("size_changed", callable_mp(this, &EditorNode::_update_portrait_mode));
+			_update_portrait_mode();
 #endif
 			get_tree()->get_root()->connect("files_dropped", callable_mp(this, &EditorNode::_dropped_files));
 
@@ -8521,9 +8523,26 @@ void EditorNode::_touch_actions_panel_mode_changed() {
 }
 
 void EditorNode::_screen_orientation_changed(int p_new_orientation) {
-	portrait_mode = p_new_orientation == DisplayServerEnums::SENSOR_ORIENTATION_PORTRAIT;
 	vk_spacer->set_custom_minimum_size(Size2()); // Reset size.
-	editor_dock_manager->set_portrait_layout(portrait_mode);
+	_update_portrait_mode();
+}
+
+void EditorNode::_update_portrait_mode() {
+	// The orientation signal does not fire when the editor starts in portrait, and it can arrive
+	// before the window is resized. The window size is the reliable source. Wide portrait
+	// windows (tablets) have room for the regular layout.
+	const Size2 size = get_tree()->get_root()->get_size();
+	const bool portrait = size.y > size.x && size.x < 700 * EDSCALE;
+	if (portrait == portrait_mode) {
+		return;
+	}
+	portrait_mode = portrait;
+	if (vk_spacer) {
+		vk_spacer->set_custom_minimum_size(Size2()); // Reset size.
+	}
+	if (editor_dock_manager) {
+		editor_dock_manager->set_portrait_layout(portrait_mode);
+	}
 }
 #endif
 
