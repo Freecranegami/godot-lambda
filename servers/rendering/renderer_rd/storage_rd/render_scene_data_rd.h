@@ -185,6 +185,11 @@ private:
 		float IBL_exposure_normalization; // Adjusts for baked exposure.
 		uint32_t camera_visible_layers;
 		float pass_alpha_multiplier;
+
+		// Used by renderers that sample the volumetric fog in the scene shader (Mobile).
+		float volumetric_fog_inv_length;
+		float volumetric_fog_detail_spread;
+		float volumetric_fog_pad[2];
 	};
 
 	struct UBODATA {

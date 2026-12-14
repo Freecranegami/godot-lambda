@@ -484,6 +484,11 @@ public:
 	}
 	uint32_t get_max_cluster_elements() const { return max_cluster_elements; }
 
+	// Positional lights of the last `update_light_buffers` call. They are sorted by distance to the camera.
+	uint32_t get_omni_light_count() const { return omni_light_count; }
+	uint32_t get_spot_light_count() const { return spot_light_count; }
+	uint32_t get_area_light_count() const { return area_light_count; }
+
 	/* LIGHT */
 
 	bool owns_light(RID p_rid) { return light_owner.owns(p_rid); }

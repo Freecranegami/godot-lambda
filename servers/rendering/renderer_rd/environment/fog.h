@@ -138,6 +138,10 @@ private:
 
 		RID params_ubo;
 
+		// Stand-ins for renderers without a cluster builder or voxel GI (Mobile).
+		RID dummy_cluster_buffer;
+		RID dummy_voxel_gi_buffer;
+
 		enum {
 			VOLUMETRIC_FOG_PROCESS_SHADER_DENSITY,
 			VOLUMETRIC_FOG_PROCESS_SHADER_DENSITY_WITH_SDFGI,
@@ -183,7 +187,13 @@ private:
 			float temporal_blend;
 
 			float sky_border_size[2];
-			float pad[2];
+			uint32_t omni_light_count;
+			uint32_t spot_light_count;
+
+			uint32_t area_light_count;
+			uint32_t use_light_list;
+			uint32_t pad0;
+			uint32_t pad1;
 
 			float cam_rotation[12];
 			float to_prev_view[16];
@@ -361,6 +371,12 @@ public:
 		RID area_light_atlas;
 		RID directional_shadow_depth;
 		RID directional_light_buffer;
+
+		// Used when there is no cluster builder, the light buffers are walked directly.
+		// Lights are sorted by distance, so the limits keep the nearest ones.
+		uint32_t omni_light_count = 0;
+		uint32_t spot_light_count = 0;
+		uint32_t area_light_count = 0;
 
 		// Objects related to our render buffer
 		Ref<VolumetricFog> vfog;

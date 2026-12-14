@@ -329,6 +329,13 @@ ALBEDO = vec3(1.0);
 			volumetric_fog.process_pipelines[i].create_compute_pipeline(volumetric_fog.process_shader.version_get_shader(volumetric_fog.process_shader_version, _get_fog_process_variant(i)));
 		}
 		volumetric_fog.params_ubo = RD::get_singleton()->uniform_buffer_create(sizeof(VolumetricFogShader::ParamsUBO));
+
+		// Never read, but the shader needs something bound when there is no cluster builder or voxel GI.
+		Vector<uint8_t> dummy_data;
+		dummy_data.resize_initialized(16);
+		volumetric_fog.dummy_cluster_buffer = RD::get_singleton()->storage_buffer_create(dummy_data.size(), dummy_data);
+		dummy_data.resize_initialized(RendererRD::GI::MAX_VOXEL_GI_INSTANCES * 112); // Matches `VoxelGIData` in the shader.
+		volumetric_fog.dummy_voxel_gi_buffer = RD::get_singleton()->uniform_buffer_create(dummy_data.size(), dummy_data);
 	}
 }
 
@@ -345,6 +352,12 @@ void Fog::free_fog_shader() {
 	}
 	if (volumetric_fog.params_ubo.is_valid()) {
 		RD::get_singleton()->free_rid(volumetric_fog.params_ubo);
+	}
+	if (volumetric_fog.dummy_cluster_buffer.is_valid()) {
+		RD::get_singleton()->free_rid(volumetric_fog.dummy_cluster_buffer);
+	}
+	if (volumetric_fog.dummy_voxel_gi_buffer.is_valid()) {
+		RD::get_singleton()->free_rid(volumetric_fog.dummy_voxel_gi_buffer);
 	}
 	if (volumetric_fog.default_shader.is_valid()) {
 		material_storage->shader_free(volumetric_fog.default_shader);
@@ -869,7 +882,7 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 			RD::Uniform u;
 			u.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
 			u.binding = 7;
-			u.append_id(p_settings.cluster_builder->get_cluster_buffer());
+			u.append_id(p_settings.cluster_builder != nullptr ? p_settings.cluster_builder->get_cluster_buffer() : volumetric_fog.dummy_cluster_buffer);
 			uniforms.push_back(u);
 			copy_uniforms.push_back(u);
 		}
@@ -921,7 +934,7 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 			RD::Uniform u;
 			u.uniform_type = RD::UNIFORM_TYPE_UNIFORM_BUFFER;
 			u.binding = 12;
-			u.append_id(p_settings.voxel_gi_buffer);
+			u.append_id(p_settings.voxel_gi_buffer.is_valid() ? p_settings.voxel_gi_buffer : volumetric_fog.dummy_voxel_gi_buffer);
 			uniforms.push_back(u);
 			copy_uniforms.push_back(u);
 		}
@@ -931,7 +944,11 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 			u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
 			u.binding = 13;
 			for (int i = 0; i < RendererRD::GI::MAX_VOXEL_GI_INSTANCES; i++) {
-				u.append_id(p_settings.rbgi->voxel_gi_textures[i]);
+				if (p_settings.rbgi.is_valid()) {
+					u.append_id(p_settings.rbgi->voxel_gi_textures[i]);
+				} else {
+					u.append_id(texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_3D_BLACK));
+				}
 			}
 			uniforms.push_back(u);
 			copy_uniforms.push_back(u);
@@ -1148,7 +1165,14 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 		params.sky_border_size[1] = 1.0f - uv_border_size * 2.0f;
 	}
 
-	{
+	params.omni_light_count = 0;
+	params.spot_light_count = 0;
+	params.area_light_count = 0;
+	params.use_light_list = 0;
+	params.pad0 = 0;
+	params.pad1 = 0;
+
+	if (p_settings.cluster_builder != nullptr) {
 		uint32_t cluster_size = p_settings.cluster_builder->get_cluster_size();
 		params.cluster_shift = Math::get_shift_from_power_of_2(cluster_size);
 
@@ -1157,10 +1181,20 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 		params.max_cluster_element_count_div_32 = p_settings.max_cluster_elements / 32;
 		params.cluster_type_size = cluster_screen_width * cluster_screen_height * (params.max_cluster_element_count_div_32 + 32);
 		params.cluster_width = cluster_screen_width;
-
-		params.screen_size[0] = p_settings.rb_size.x;
-		params.screen_size[1] = p_settings.rb_size.y;
+	} else {
+		// No cluster data, the shader walks the light buffers instead.
+		params.cluster_shift = 0;
+		params.cluster_type_size = 0;
+		params.cluster_width = 0;
+		params.max_cluster_element_count_div_32 = 0;
+		params.omni_light_count = p_settings.omni_light_count;
+		params.spot_light_count = p_settings.spot_light_count;
+		params.area_light_count = p_settings.area_light_count;
+		params.use_light_list = 1;
 	}
+
+	params.screen_size[0] = p_settings.rb_size.x;
+	params.screen_size[1] = p_settings.rb_size.y;
 
 	Basis sky_transform = RendererSceneRenderRD::get_singleton()->environment_get_sky_orientation(p_settings.env);
 	sky_transform = sky_transform.inverse() * p_cam_transform.basis;

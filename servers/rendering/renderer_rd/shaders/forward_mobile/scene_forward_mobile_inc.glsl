@@ -233,6 +233,10 @@ bool sc_material_feedback() {
 	return ((sc_packed_2() >> 1) & 1U) != 0;
 }
 
+bool sc_use_volumetric_fog() {
+	return ((sc_packed_2() >> 2) & 1U) != 0;
+}
+
 layout(constant_id = 3) const bool sc_emulate_point_size = false;
 
 #ifdef POINT_SIZE_USED
@@ -436,6 +440,9 @@ layout(set = 1, binding = 25, std430) buffer restrict MaterialFeedbackBuffer {
 }
 material_feedback;
 #endif
+
+// Integrated volumetric fog (froxels). A default texture is bound if volumetric fog is not used.
+layout(set = 1, binding = 26) uniform texture3D volumetric_fog_texture;
 
 /* Set 2 Skeleton & Instancing (can change per item) */
 

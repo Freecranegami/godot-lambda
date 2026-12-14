@@ -46,7 +46,7 @@ GPUs, since the Android editor and phone games are the main targets.
    distributed up to `volumetric_fog_length` (`detail_spread` as in Forward+).
 2. **Storage.** Render slices as tiles of a single 2D RGBA16F atlas, so a pass
    is one draw call and one render pass. Sampling uses a helper that does a
-   manual two-tap lerp between neighbouring slices. A true 3D texture with
+   manual two-tap lerp between neighboring slices. A true 3D texture with
    `glFramebufferTextureLayer` per slice is the alternative; simpler to sample
    but 64 render passes per pass on a tiler.
 3. **Inject pass.** Per froxel: density, albedo, emission from the global
@@ -95,3 +95,14 @@ GPUs, since the Android editor and phone games are the main targets.
 - Shadow sampling cost per froxel on mobile; may need fewer slices on the
   shadowed lights.
 - Decision wanted: froxel atlas (recommended) vs 3D texture slices.
+
+## Mobile renderer (implemented)
+
+Volumetric fog (froxels) now runs in the Mobile (RenderingDevice) renderer and is enabled through the Environment node as in Forward+.
+
+- Reuses `RendererRD::Fog::volumetric_fog_update` and `volumetric_fog_process.glsl`.
+- Mobile has no cluster builder, so the compute pass walks the distance-sorted omni/spot/area light buffers directly ("light list" mode). Caps: 16 omni, 16 spot, 8 area; nearest lights win.
+- No voxel GI or SDFGI in Mobile, so dummy buffers and textures are bound.
+- The scene shader samples the froxel volume at set 1 binding 26 and uses the premultiplied fog blend (`color * transmittance + in-scatter`), gated by specialization constant `use_volumetric_fog`.
+- Fog length and detail spread are carried in the shared `SceneData` UBO.
+- Limitations: no multiview/XR, no GI injection, untested on hardware at time of writing.

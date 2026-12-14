@@ -85,4 +85,8 @@ struct SceneData {
 	float IBL_exposure_normalization;
 	uint camera_visible_layers;
 	float pass_alpha_multiplier;
+
+	float volumetric_fog_inv_length;
+	float volumetric_fog_detail_spread;
+	vec2 volumetric_fog_pad;
 };

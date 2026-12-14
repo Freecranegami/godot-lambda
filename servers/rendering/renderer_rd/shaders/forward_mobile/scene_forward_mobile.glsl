@@ -1021,6 +1021,15 @@ layout(location = 0) out vec4 frag_color;
 	Only supporting normal fog here.
 */
 
+// Samples the integrated froxel volume: rgb is the in-scattered light, a is the transmittance.
+vec4 volumetric_fog_process(vec2 screen_uv, float z) {
+	vec3 fog_pos = vec3(screen_uv, z * scene_data_block.data.volumetric_fog_inv_length);
+	if (fog_pos.z < 1.0) {
+		fog_pos.z = pow(fog_pos.z, scene_data_block.data.volumetric_fog_detail_spread);
+	}
+	return texture(sampler3D(volumetric_fog_texture, SAMPLER_LINEAR_CLAMP), fog_pos);
+}
+
 hvec4 fog_process(vec3 vertex) {
 	vec3 fog_color = scene_data_block.data.fog_light_color;
 
@@ -1469,13 +1478,21 @@ void main() {
 
 #ifndef FOG_DISABLED
 #ifndef CUSTOM_FOG_USED
-	// Draw "fixed" fog before volumetric fog to ensure volumetric fog can appear in front of the sky.
-
 	if (!sc_disable_fog() && bool(scene_data.flags & SCENE_DATA_FLAGS_USE_FOG)) {
 		fog = fog_process(vertex);
 	}
 
 #endif //!CUSTOM_FOG_USED
+
+	// Premultiply by opacity and convert opacity to transmittance, so the fog can be combined with the volumetric fog.
+	fog.rgb *= fog.a;
+	fog.a = half(1.0) - fog.a;
+
+	if (sc_use_volumetric_fog()) {
+		hvec4 volumetric_fog = hvec4(volumetric_fog_process(screen_uv, -vertex.z));
+		fog.rgb = fog.rgb * volumetric_fog.a + volumetric_fog.rgb;
+		fog.a *= volumetric_fog.a;
+	}
 
 #endif //!FOG_DISABLED
 #endif //!MODE_RENDER_DEPTH
@@ -2404,8 +2421,8 @@ void main() {
 #endif // MODE_UNSHADED
 
 #ifndef FOG_DISABLED
-	diffuse_buffer.rgb = mix(diffuse_buffer.rgb, fog.rgb, fog.a);
-	specular_buffer.rgb = mix(specular_buffer.rgb, vec3(0.0), fog.a);
+	diffuse_buffer.rgb = diffuse_buffer.rgb * fog.a + fog.rgb;
+	specular_buffer.rgb = specular_buffer.rgb * fog.a;
 #endif // !FOG_DISABLED
 
 #else //MODE_MULTIPLE_RENDER_TARGETS
@@ -2417,8 +2434,7 @@ void main() {
 #endif // MODE_UNSHADED
 
 #ifndef FOG_DISABLED
-	// Draw "fixed" fog before volumetric fog to ensure volumetric fog can appear in front of the sky.
-	out_color.rgb = mix(out_color.rgb, fog.rgb, fog.a);
+	out_color.rgb = out_color.rgb * fog.a + fog.rgb;
 #endif // !FOG_DISABLED
 
 	// On mobile we use a UNORM buffer with 10bpp which results in a range from 0.0 - 1.0 resulting in HDR breaking

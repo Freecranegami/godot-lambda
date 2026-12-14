@@ -236,6 +236,11 @@ void RenderSceneDataRD::update_ubo(RID p_uniform_buffer, RSE::ViewportDebugDraw 
 		ubo.fog_light_color[2] = fog_color.b * fog_energy;
 
 		ubo.fog_sun_scatter = render_scene_render->environment_get_fog_sun_scatter(p_env);
+
+		const float volumetric_fog_length = render_scene_render->environment_get_volumetric_fog_length(p_env);
+		ubo.volumetric_fog_inv_length = volumetric_fog_length > 0.0 ? 1.0 / volumetric_fog_length : 1.0;
+		const float volumetric_fog_detail_spread = render_scene_render->environment_get_volumetric_fog_detail_spread(p_env);
+		ubo.volumetric_fog_detail_spread = volumetric_fog_detail_spread > 0.0 ? 1.0 / volumetric_fog_detail_spread : 1.0; // Reverse lookup.
 	} else {
 		if (!(p_reflection_probe_instance.is_valid() && RendererRD::LightStorage::get_singleton()->reflection_probe_is_interior(p_reflection_probe_instance))) {
 			ubo.flags |= SCENE_DATA_FLAGS_USE_AMBIENT_LIGHT;
