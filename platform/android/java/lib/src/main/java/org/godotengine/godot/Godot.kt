@@ -450,15 +450,8 @@ class Godot private constructor(val context: Context) {
 		WindowCompat.setDecorFitsSystemWindows(window, !(isEdgeToEdge.get() || useImmersive.get()))
 		val controller = WindowInsetsControllerCompat(window, window.decorView)
 		if (enabled) {
-			if (isEditorHint()) {
-				// The navigation bar holds the system rotate button. Keep it visible in
-				// fullscreen, so the editor can still be rotated. Hide only the status bar.
-				controller.show(WindowInsetsCompat.Type.navigationBars())
-				controller.hide(WindowInsetsCompat.Type.statusBars())
-			} else {
-				controller.hide(WindowInsetsCompat.Type.systemBars())
-				controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-			}
+			controller.hide(WindowInsetsCompat.Type.systemBars())
+			controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 		} else {
 			val fullScreenThemeValue = TypedValue()
 			var hasStatusBar = if (activity.theme.resolveAttribute(android.R.attr.windowFullscreen, fullScreenThemeValue, true) && fullScreenThemeValue.type == TypedValue.TYPE_INT_BOOLEAN) {

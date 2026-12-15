@@ -105,6 +105,7 @@
 #include "scene/gui/panel_container.h"
 #include "scene/gui/popup.h"
 #include "scene/gui/rich_text_label.h"
+#include "scene/gui/scroll_container.h"
 #include "scene/gui/separator.h"
 #include "scene/gui/spin_box.h"
 #include "scene/gui/split_container.h"
@@ -2304,10 +2305,23 @@ void Node3DEditor::_snap_selected_nodes_to_floor() {
 }
 
 void Node3DEditor::_sun_environ_settings_pressed() {
-	Vector2 pos = sun_environ_settings->get_screen_position() + sun_environ_settings->get_size();
-	sun_environ_popup->set_position(pos - Vector2(sun_environ_popup->get_contents_minimum_size().width / 2, 0));
-	sun_environ_popup->reset_size();
-	sun_environ_popup->popup();
+	// Size and place the popup inside the editor window. On small or landscape phone screens
+	// the content is taller than the window, so it scrolls instead of running off the screen.
+	Window *root = get_window();
+	const Rect2i usable = root ? Rect2i(Point2i(), root->get_visible_rect().size) : Rect2i(0, 0, 1280, 720);
+
+	const Size2 content = sun_environ_hb->get_combined_minimum_size();
+	const Size2 frame = sun_environ_popup->get_theme_stylebox(SNAME("panel"))->get_minimum_size();
+	const int margin = int(8 * EDSCALE);
+	Size2i size = Size2i(content + frame);
+	size.x = MIN(size.x, MAX(usable.size.x - 2 * margin, 1));
+	size.y = MIN(size.y, MAX(usable.size.y - 2 * margin, 1));
+
+	Vector2i pos = Vector2i(sun_environ_settings->get_screen_position() + sun_environ_settings->get_size()) - Vector2i(size.x / 2, 0);
+	pos.x = CLAMP(pos.x, usable.position.x + margin, MAX(usable.position.x + margin, usable.position.x + usable.size.x - size.x - margin));
+	pos.y = CLAMP(pos.y, usable.position.y + margin, MAX(usable.position.y + margin, usable.position.y + usable.size.y - size.y - margin));
+
+	sun_environ_popup->popup(Rect2i(pos, size));
 	// Grabbing the focus is required for Shift modifier checking to be functional
 	// (when the Add sun/environment buttons are pressed).
 	sun_environ_popup->grab_focus();
@@ -3921,9 +3935,12 @@ Node3DEditor::Node3DEditor() {
 		sun_environ_popup = memnew(PreviewSunEnvPopup);
 		add_child(sun_environ_popup);
 
-		HBoxContainer *sun_environ_hb = memnew(HBoxContainer);
+		sun_environ_scroll = memnew(ScrollContainer);
+		sun_environ_scroll->set_horizontal_scroll_mode(ScrollContainer::SCROLL_MODE_DISABLED);
+		sun_environ_popup->add_child(sun_environ_scroll);
 
-		sun_environ_popup->add_child(sun_environ_hb);
+		sun_environ_hb = memnew(HBoxContainer);
+		sun_environ_scroll->add_child(sun_environ_hb);
 
 		sun_vb = memnew(VBoxContainer);
 		sun_environ_hb->add_child(sun_vb);

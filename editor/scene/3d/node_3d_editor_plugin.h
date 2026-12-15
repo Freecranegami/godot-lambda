@@ -58,6 +58,7 @@ class Node3DEditorViewportContainer;
 class OptionButton;
 class PanelContainer;
 class ProceduralSkyMaterial;
+class ScrollContainer;
 class SpinBox;
 class VSeparator;
 class VSplitContainer;
@@ -330,6 +331,8 @@ private:
 	Label *sun_title = nullptr;
 	VBoxContainer *sun_vb = nullptr;
 	Popup *sun_environ_popup = nullptr;
+	ScrollContainer *sun_environ_scroll = nullptr;
+	HBoxContainer *sun_environ_hb = nullptr;
 	Control *sun_direction = nullptr;
 	EditorSpinSlider *sun_angle_altitude = nullptr;
 	EditorSpinSlider *sun_angle_azimuth = nullptr;
