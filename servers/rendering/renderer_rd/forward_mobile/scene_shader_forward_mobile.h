@@ -141,6 +141,7 @@ public:
 				uint32_t luminance_multiplier : 1;
 				uint32_t material_feedback : 1;
 				uint32_t use_volumetric_fog : 1;
+				uint32_t use_atmosphere : 1;
 			};
 		};
 	};

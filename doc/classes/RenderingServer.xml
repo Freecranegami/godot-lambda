@@ -1329,6 +1329,20 @@
 				Sets the environment's background mode. Equivalent to [member Environment.background_mode].
 			</description>
 		</method>
+		<method name="environment_set_atmosphere">
+			<return type="void" />
+			<param index="0" name="env" type="RID" />
+			<param index="1" name="enable" type="bool" />
+			<param index="2" name="density" type="float" />
+			<param index="3" name="rayleigh_color" type="Color" />
+			<param index="4" name="mie_density" type="float" />
+			<param index="5" name="mie_anisotropy" type="float" />
+			<param index="6" name="rayleigh_height" type="float" />
+			<param index="7" name="mie_height" type="float" />
+			<description>
+				Configures lightweight atmospheric scattering for the environment. See the [code]atmosphere_*[/code] properties of [Environment].
+			</description>
+		</method>
 		<method name="environment_set_bg_color">
 			<return type="void" />
 			<param index="0" name="env" type="RID" />

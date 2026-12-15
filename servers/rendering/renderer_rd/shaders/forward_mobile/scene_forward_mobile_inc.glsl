@@ -237,6 +237,10 @@ bool sc_use_volumetric_fog() {
 	return ((sc_packed_2() >> 2) & 1U) != 0;
 }
 
+bool sc_use_atmosphere() {
+	return ((sc_packed_2() >> 3) & 1U) != 0;
+}
+
 layout(constant_id = 3) const bool sc_emulate_point_size = false;
 
 #ifdef POINT_SIZE_USED

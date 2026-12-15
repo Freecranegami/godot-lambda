@@ -1300,6 +1300,8 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 
 		base_specialization.use_volumetric_fog = rb.is_valid() && rb->has_custom_data(RB_SCOPE_FOG) && is_environment(p_render_data->environment) && environment_get_volumetric_fog_enabled(p_render_data->environment);
 
+		base_specialization.use_atmosphere = is_environment(p_render_data->environment) && environment_get_atmosphere_enabled(p_render_data->environment);
+
 		base_specialization.scene_use_ambient_cubemap = use_ambient_cubemap;
 		base_specialization.scene_use_reflection_color = use_reflection_color;
 		base_specialization.scene_use_reflection_cubemap = use_reflection_cubemap;

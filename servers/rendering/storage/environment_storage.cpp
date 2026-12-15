@@ -420,6 +420,62 @@ float RendererEnvironmentStorage::environment_get_fog_sky_affect(RID p_env) cons
 	return env->fog_sky_affect;
 }
 
+// Atmosphere
+
+void RendererEnvironmentStorage::environment_set_atmosphere(RID p_env, bool p_enable, float p_density, const Color &p_rayleigh_color, float p_mie_density, float p_mie_anisotropy, float p_rayleigh_height, float p_mie_height) {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL(env);
+	env->atmosphere_enabled = p_enable;
+	env->atmosphere_density = p_density;
+	env->atmosphere_rayleigh_color = p_rayleigh_color;
+	env->atmosphere_mie_density = p_mie_density;
+	env->atmosphere_mie_anisotropy = p_mie_anisotropy;
+	env->atmosphere_rayleigh_height = p_rayleigh_height;
+	env->atmosphere_mie_height = p_mie_height;
+}
+
+bool RendererEnvironmentStorage::environment_get_atmosphere_enabled(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, false);
+	return env->atmosphere_enabled;
+}
+
+float RendererEnvironmentStorage::environment_get_atmosphere_density(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 0.0);
+	return env->atmosphere_density;
+}
+
+Color RendererEnvironmentStorage::environment_get_atmosphere_rayleigh_color(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, Color());
+	return env->atmosphere_rayleigh_color;
+}
+
+float RendererEnvironmentStorage::environment_get_atmosphere_mie_density(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 0.0);
+	return env->atmosphere_mie_density;
+}
+
+float RendererEnvironmentStorage::environment_get_atmosphere_mie_anisotropy(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 0.0);
+	return env->atmosphere_mie_anisotropy;
+}
+
+float RendererEnvironmentStorage::environment_get_atmosphere_rayleigh_height(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 1.0);
+	return env->atmosphere_rayleigh_height;
+}
+
+float RendererEnvironmentStorage::environment_get_atmosphere_mie_height(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 1.0);
+	return env->atmosphere_mie_height;
+}
+
 // Depth Fog
 
 void RendererEnvironmentStorage::environment_set_fog_depth(RID p_env, float p_curve, float p_begin, float p_end) {

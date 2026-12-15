@@ -1095,6 +1095,88 @@ hvec4 fog_process(vec3 vertex) {
 	return hvec4(fog_color, fog_amount);
 }
 
+
+// Lightweight analytic atmospheric scattering (single scattering, no lookup tables).
+// Computes the optical depth of exponentially falling Rayleigh and Mie densities between the camera and the
+// fragment, then returns the in-scattered sun and ambient light and the per-channel transmittance.
+float atmosphere_path_density(float p_start_altitude, float p_dir_y, float p_dist, float p_inv_height) {
+	// Integral of exp(-altitude / height) along the ray.
+	float a = p_dir_y * p_inv_height;
+	float base = exp(-max(p_start_altitude, 0.0) * p_inv_height);
+	float e = clamp(a * p_dist, -20.0, 20.0);
+	if (abs(e) < 0.001) {
+		return base * p_dist;
+	}
+	return base * (1.0 - exp(-e)) / a;
+}
+
+void atmosphere_process(vec3 vertex, out vec3 r_inscatter, out vec3 r_transmittance) {
+	r_inscatter = vec3(0.0);
+	r_transmittance = vec3(1.0);
+
+	mat4 inv_view_matrix = transpose(mat4(scene_data_block.data.inv_view_matrix[0],
+			scene_data_block.data.inv_view_matrix[1],
+			scene_data_block.data.inv_view_matrix[2],
+			vec4(0.0, 0.0, 0.0, 1.0)));
+
+	vec3 world_pos = (inv_view_matrix * vec4(vertex, 1.0)).xyz;
+	vec3 world_cam = (inv_view_matrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	vec3 delta = world_pos - world_cam;
+	float dist_m = length(delta);
+	if (dist_m < 0.0001) {
+		return;
+	}
+
+	// Work in kilometers: one world unit is one meter.
+	float dist = dist_m * 0.001;
+	float dir_y = delta.y / dist_m;
+	float altitude = world_cam.y * 0.001;
+
+	vec3 beta_r = scene_data_block.data.atmosphere_rayleigh.rgb;
+	float beta_m = scene_data_block.data.atmosphere_mie.x;
+	float od_r = atmosphere_path_density(altitude, dir_y, dist, scene_data_block.data.atmosphere_rayleigh.a);
+	float od_m = atmosphere_path_density(altitude, dir_y, dist, scene_data_block.data.atmosphere_mie.z);
+
+	vec3 tau_r = beta_r * od_r;
+	float tau_m = beta_m * 1.11 * od_m; // Mie extinction is slightly larger than its scattering.
+	vec3 tau = tau_r + vec3(tau_m);
+	r_transmittance = exp(-tau);
+
+	vec3 extinction_sum = max(tau, vec3(0.000001));
+	vec3 frac_r = tau_r / extinction_sum;
+	vec3 frac_m = vec3(tau_m) / extinction_sum;
+	vec3 scattered = vec3(1.0) - r_transmittance;
+
+	vec3 view_dir = normalize(vertex);
+	float g = scene_data_block.data.atmosphere_mie.y;
+	float g2 = g * g;
+	// How much sunlight is lost on its way through the atmosphere (the horizon turns red).
+	vec3 sun_extinction_per_air_mass = beta_r / max(scene_data_block.data.atmosphere_rayleigh.a, 0.0001) + vec3(beta_m * 1.11 / max(scene_data_block.data.atmosphere_mie.z, 0.0001));
+
+	vec3 light = vec3(0.0);
+	uint directional_lights_count = sc_directional_lights(scene_data.directional_light_count);
+	for (uint i = 0; i < directional_lights_count; i++) {
+		vec3 to_light = directional_lights.data[i].direction;
+		float cos_theta = dot(view_dir, to_light);
+		// Phase functions normalized so that their average over the sphere is one.
+		float phase_r = 0.75 * (1.0 + cos_theta * cos_theta);
+		float phase_m = (1.0 - g2) / pow(max(1.0 + g2 - 2.0 * g * cos_theta, 0.0001), 1.5);
+
+		float sun_height = (inv_view_matrix * vec4(to_light, 0.0)).y;
+		float air_mass = 1.0 / (max(sun_height, 0.0) + 0.08);
+		vec3 sun_transmittance = exp(-sun_extinction_per_air_mass * air_mass);
+
+		vec3 light_color = directional_lights.data[i].color * directional_lights.data[i].energy;
+		light += light_color * sun_transmittance * (frac_r * phase_r + frac_m * phase_m);
+	}
+
+	// A little sky light, so shadowed areas of the distance are not black.
+	vec3 ambient = scene_data_block.data.ambient_light_color_energy.rgb;
+	light += ambient * frac_r;
+
+	r_inscatter = light * scattered;
+}
+
 #endif //!MODE_RENDER DEPTH
 
 void main() {
@@ -1477,6 +1559,8 @@ void main() {
 #ifndef MODE_RENDER_DEPTH
 
 #ifndef FOG_DISABLED
+	vec3 atmosphere_transmittance = vec3(1.0);
+	vec3 atmosphere_inscatter = vec3(0.0);
 #ifndef CUSTOM_FOG_USED
 	if (!sc_disable_fog() && bool(scene_data.flags & SCENE_DATA_FLAGS_USE_FOG)) {
 		fog = fog_process(vertex);
@@ -1492,6 +1576,10 @@ void main() {
 		hvec4 volumetric_fog = hvec4(volumetric_fog_process(screen_uv, -vertex.z));
 		fog.rgb = fog.rgb * volumetric_fog.a + volumetric_fog.rgb;
 		fog.a *= volumetric_fog.a;
+	}
+
+	if (sc_use_atmosphere()) {
+		atmosphere_process(vertex, atmosphere_inscatter, atmosphere_transmittance);
 	}
 
 #endif //!FOG_DISABLED
@@ -2421,8 +2509,8 @@ void main() {
 #endif // MODE_UNSHADED
 
 #ifndef FOG_DISABLED
-	diffuse_buffer.rgb = diffuse_buffer.rgb * fog.a + fog.rgb;
-	specular_buffer.rgb = specular_buffer.rgb * fog.a;
+	diffuse_buffer.rgb = (diffuse_buffer.rgb * fog.a + fog.rgb) * atmosphere_transmittance + atmosphere_inscatter;
+	specular_buffer.rgb = specular_buffer.rgb * fog.a * atmosphere_transmittance;
 #endif // !FOG_DISABLED
 
 #else //MODE_MULTIPLE_RENDER_TARGETS
@@ -2434,7 +2522,7 @@ void main() {
 #endif // MODE_UNSHADED
 
 #ifndef FOG_DISABLED
-	out_color.rgb = out_color.rgb * fog.a + fog.rgb;
+	out_color.rgb = (out_color.rgb * fog.a + fog.rgb) * atmosphere_transmittance + atmosphere_inscatter;
 #endif // !FOG_DISABLED
 
 	// On mobile we use a UNORM buffer with 10bpp which results in a range from 0.0 - 1.0 resulting in HDR breaking

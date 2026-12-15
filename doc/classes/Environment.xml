@@ -64,6 +64,28 @@
 		<member name="ambient_light_source" type="int" setter="set_ambient_source" getter="get_ambient_source" enum="Environment.AmbientSource" default="0">
 			The ambient light source to use for rendering materials and global illumination.
 		</member>
+		<member name="atmosphere_density" type="float" setter="set_atmosphere_density" getter="get_atmosphere_density" default="1.0">
+			Overall strength of the atmosphere. [code]1.0[/code] matches Earth, where distant objects fade to blue over a few kilometers. Raise it for a stylized, hazier look or for smaller worlds.
+		</member>
+		<member name="atmosphere_enabled" type="bool" setter="set_atmosphere_enabled" getter="is_atmosphere_enabled" default="false">
+			If [code]true[/code], applies lightweight analytic atmospheric scattering to objects in the distance. Distant geometry loses contrast and takes on the color of scattered sunlight, and the sun turns red as it nears the horizon. It uses no lookup textures or extra passes.
+			[b]Note:[/b] Only supported in the Mobile rendering method for now. It is not applied in Compatibility. It is independent of [member fog_enabled] and can be used together with it. Pair it with a [PhysicalSkyMaterial] for a matching sky.
+		</member>
+		<member name="atmosphere_mie_anisotropy" type="float" setter="set_atmosphere_mie_anisotropy" getter="get_atmosphere_mie_anisotropy" default="0.76">
+			Directionality of the haze scattering. Higher values create a stronger glow around the sun.
+		</member>
+		<member name="atmosphere_mie_density" type="float" setter="set_atmosphere_mie_density" getter="get_atmosphere_mie_density" default="1.0">
+			Amount of haze (dust and moisture) relative to [member atmosphere_density].
+		</member>
+		<member name="atmosphere_mie_height" type="float" setter="set_atmosphere_mie_height" getter="get_atmosphere_mie_height" default="1.2">
+			Altitude, in kilometers, over which the haze thins out. Lower values keep the haze close to the ground.
+		</member>
+		<member name="atmosphere_rayleigh_color" type="Color" setter="set_atmosphere_rayleigh_color" getter="get_atmosphere_rayleigh_color" default="Color(0.18, 0.41, 1, 1)">
+			Relative amount of each color that the air scatters. The default scatters blue the most, which makes distant objects bluish.
+		</member>
+		<member name="atmosphere_rayleigh_height" type="float" setter="set_atmosphere_rayleigh_height" getter="get_atmosphere_rayleigh_height" default="8.0">
+			Altitude, in kilometers, over which the air thins out.
+		</member>
 		<member name="background_camera_feed_id" type="int" setter="set_camera_feed_id" getter="get_camera_feed_id" default="1">
 			The ID of the camera feed to show in the background.
 		</member>

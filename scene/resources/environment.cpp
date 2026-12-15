@@ -913,6 +913,83 @@ void Environment::_update_fog_depth() {
 			fog_depth_end);
 }
 
+// Atmosphere
+
+void Environment::_update_atmosphere() {
+	RS::get_singleton()->environment_set_atmosphere(
+			environment,
+			atmosphere_enabled,
+			atmosphere_density,
+			atmosphere_rayleigh_color,
+			atmosphere_mie_density,
+			atmosphere_mie_anisotropy,
+			atmosphere_rayleigh_height,
+			atmosphere_mie_height);
+}
+
+void Environment::set_atmosphere_enabled(bool p_enable) {
+	atmosphere_enabled = p_enable;
+	_update_atmosphere();
+}
+
+bool Environment::is_atmosphere_enabled() const {
+	return atmosphere_enabled;
+}
+
+void Environment::set_atmosphere_density(float p_density) {
+	atmosphere_density = p_density;
+	_update_atmosphere();
+}
+
+float Environment::get_atmosphere_density() const {
+	return atmosphere_density;
+}
+
+void Environment::set_atmosphere_rayleigh_color(const Color &p_color) {
+	atmosphere_rayleigh_color = p_color;
+	_update_atmosphere();
+}
+
+Color Environment::get_atmosphere_rayleigh_color() const {
+	return atmosphere_rayleigh_color;
+}
+
+void Environment::set_atmosphere_mie_density(float p_density) {
+	atmosphere_mie_density = p_density;
+	_update_atmosphere();
+}
+
+float Environment::get_atmosphere_mie_density() const {
+	return atmosphere_mie_density;
+}
+
+void Environment::set_atmosphere_mie_anisotropy(float p_anisotropy) {
+	atmosphere_mie_anisotropy = p_anisotropy;
+	_update_atmosphere();
+}
+
+float Environment::get_atmosphere_mie_anisotropy() const {
+	return atmosphere_mie_anisotropy;
+}
+
+void Environment::set_atmosphere_rayleigh_height(float p_height) {
+	atmosphere_rayleigh_height = p_height;
+	_update_atmosphere();
+}
+
+float Environment::get_atmosphere_rayleigh_height() const {
+	return atmosphere_rayleigh_height;
+}
+
+void Environment::set_atmosphere_mie_height(float p_height) {
+	atmosphere_mie_height = p_height;
+	_update_atmosphere();
+}
+
+float Environment::get_atmosphere_mie_height() const {
+	return atmosphere_mie_height;
+}
+
 // Volumetric Fog
 
 void Environment::_update_volumetric_fog() {
@@ -1532,6 +1609,30 @@ void Environment::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "fog_depth_begin", PROPERTY_HINT_RANGE, "0,4000,0.1,or_greater,or_less,suffix:m"), "set_fog_depth_begin", "get_fog_depth_begin");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "fog_depth_end", PROPERTY_HINT_RANGE, "0,4000,0.1,or_greater,or_less,suffix:m"), "set_fog_depth_end", "get_fog_depth_end");
 
+	ClassDB::bind_method(D_METHOD("set_atmosphere_enabled", "enabled"), &Environment::set_atmosphere_enabled);
+	ClassDB::bind_method(D_METHOD("is_atmosphere_enabled"), &Environment::is_atmosphere_enabled);
+	ClassDB::bind_method(D_METHOD("set_atmosphere_density", "density"), &Environment::set_atmosphere_density);
+	ClassDB::bind_method(D_METHOD("get_atmosphere_density"), &Environment::get_atmosphere_density);
+	ClassDB::bind_method(D_METHOD("set_atmosphere_rayleigh_color", "color"), &Environment::set_atmosphere_rayleigh_color);
+	ClassDB::bind_method(D_METHOD("get_atmosphere_rayleigh_color"), &Environment::get_atmosphere_rayleigh_color);
+	ClassDB::bind_method(D_METHOD("set_atmosphere_mie_density", "density"), &Environment::set_atmosphere_mie_density);
+	ClassDB::bind_method(D_METHOD("get_atmosphere_mie_density"), &Environment::get_atmosphere_mie_density);
+	ClassDB::bind_method(D_METHOD("set_atmosphere_mie_anisotropy", "anisotropy"), &Environment::set_atmosphere_mie_anisotropy);
+	ClassDB::bind_method(D_METHOD("get_atmosphere_mie_anisotropy"), &Environment::get_atmosphere_mie_anisotropy);
+	ClassDB::bind_method(D_METHOD("set_atmosphere_rayleigh_height", "height"), &Environment::set_atmosphere_rayleigh_height);
+	ClassDB::bind_method(D_METHOD("get_atmosphere_rayleigh_height"), &Environment::get_atmosphere_rayleigh_height);
+	ClassDB::bind_method(D_METHOD("set_atmosphere_mie_height", "height"), &Environment::set_atmosphere_mie_height);
+	ClassDB::bind_method(D_METHOD("get_atmosphere_mie_height"), &Environment::get_atmosphere_mie_height);
+
+	ADD_GROUP("Atmosphere", "atmosphere_");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "atmosphere_enabled", PROPERTY_HINT_GROUP_ENABLE), "set_atmosphere_enabled", "is_atmosphere_enabled");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "atmosphere_density", PROPERTY_HINT_RANGE, "0,50,0.01,or_greater"), "set_atmosphere_density", "get_atmosphere_density");
+	ADD_PROPERTY(PropertyInfo(Variant::COLOR, "atmosphere_rayleigh_color", PROPERTY_HINT_COLOR_NO_ALPHA), "set_atmosphere_rayleigh_color", "get_atmosphere_rayleigh_color");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "atmosphere_mie_density", PROPERTY_HINT_RANGE, "0,10,0.01,or_greater"), "set_atmosphere_mie_density", "get_atmosphere_mie_density");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "atmosphere_mie_anisotropy", PROPERTY_HINT_RANGE, "0,0.99,0.01"), "set_atmosphere_mie_anisotropy", "get_atmosphere_mie_anisotropy");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "atmosphere_rayleigh_height", PROPERTY_HINT_RANGE, "0.1,50,0.1,or_greater,suffix:km"), "set_atmosphere_rayleigh_height", "get_atmosphere_rayleigh_height");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "atmosphere_mie_height", PROPERTY_HINT_RANGE, "0.1,20,0.1,or_greater,suffix:km"), "set_atmosphere_mie_height", "get_atmosphere_mie_height");
+
 	ClassDB::bind_method(D_METHOD("set_volumetric_fog_enabled", "enabled"), &Environment::set_volumetric_fog_enabled);
 	ClassDB::bind_method(D_METHOD("is_volumetric_fog_enabled"), &Environment::is_volumetric_fog_enabled);
 	ClassDB::bind_method(D_METHOD("set_volumetric_fog_emission", "color"), &Environment::set_volumetric_fog_emission);
@@ -1656,6 +1757,7 @@ Environment::Environment() {
 	_update_sdfgi();
 	_update_glow();
 	_update_fog();
+	_update_atmosphere();
 	_update_adjustment();
 	_update_volumetric_fog();
 	_update_bg_energy();

@@ -314,6 +314,40 @@ float RendererSceneRender::environment_get_fog_aerial_perspective(RID p_env) con
 	return environment_storage.environment_get_fog_aerial_perspective(p_env);
 }
 
+// Atmosphere
+
+void RendererSceneRender::environment_set_atmosphere(RID p_env, bool p_enable, float p_density, const Color &p_rayleigh_color, float p_mie_density, float p_mie_anisotropy, float p_rayleigh_height, float p_mie_height) {
+	environment_storage.environment_set_atmosphere(p_env, p_enable, p_density, p_rayleigh_color, p_mie_density, p_mie_anisotropy, p_rayleigh_height, p_mie_height);
+}
+
+bool RendererSceneRender::environment_get_atmosphere_enabled(RID p_env) const {
+	return environment_storage.environment_get_atmosphere_enabled(p_env);
+}
+
+float RendererSceneRender::environment_get_atmosphere_density(RID p_env) const {
+	return environment_storage.environment_get_atmosphere_density(p_env);
+}
+
+Color RendererSceneRender::environment_get_atmosphere_rayleigh_color(RID p_env) const {
+	return environment_storage.environment_get_atmosphere_rayleigh_color(p_env);
+}
+
+float RendererSceneRender::environment_get_atmosphere_mie_density(RID p_env) const {
+	return environment_storage.environment_get_atmosphere_mie_density(p_env);
+}
+
+float RendererSceneRender::environment_get_atmosphere_mie_anisotropy(RID p_env) const {
+	return environment_storage.environment_get_atmosphere_mie_anisotropy(p_env);
+}
+
+float RendererSceneRender::environment_get_atmosphere_rayleigh_height(RID p_env) const {
+	return environment_storage.environment_get_atmosphere_rayleigh_height(p_env);
+}
+
+float RendererSceneRender::environment_get_atmosphere_mie_height(RID p_env) const {
+	return environment_storage.environment_get_atmosphere_mie_height(p_env);
+}
+
 // Depth Fog
 
 void RendererSceneRender::environment_set_fog_depth(RID p_env, float p_curve, float p_begin, float p_end) {

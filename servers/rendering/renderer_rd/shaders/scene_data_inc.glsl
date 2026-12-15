@@ -89,4 +89,9 @@ struct SceneData {
 	float volumetric_fog_inv_length;
 	float volumetric_fog_detail_spread;
 	vec2 volumetric_fog_pad;
+
+	// Atmosphere: rgb = Rayleigh scattering per km, a = 1 / Rayleigh scale height (km).
+	vec4 atmosphere_rayleigh;
+	// Atmosphere: x = Mie scattering per km, y = Mie anisotropy, z = 1 / Mie scale height (km).
+	vec4 atmosphere_mie;
 };

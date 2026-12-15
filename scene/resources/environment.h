@@ -199,6 +199,17 @@ private:
 
 	void _update_fog_depth();
 
+	// Atmosphere
+	bool atmosphere_enabled = false;
+	float atmosphere_density = 1.0;
+	Color atmosphere_rayleigh_color = Color(0.18, 0.41, 1.0);
+	float atmosphere_mie_density = 1.0;
+	float atmosphere_mie_anisotropy = 0.76;
+	float atmosphere_rayleigh_height = 8.0;
+	float atmosphere_mie_height = 1.2;
+
+	void _update_atmosphere();
+
 	// Volumetric Fog
 	bool volumetric_fog_enabled = false;
 	float volumetric_fog_density = 0.05;
@@ -408,6 +419,22 @@ public:
 	float get_fog_depth_begin() const;
 	void set_fog_depth_end(float p_end);
 	float get_fog_depth_end() const;
+
+	// Atmosphere
+	void set_atmosphere_enabled(bool p_enable);
+	bool is_atmosphere_enabled() const;
+	void set_atmosphere_density(float p_density);
+	float get_atmosphere_density() const;
+	void set_atmosphere_rayleigh_color(const Color &p_color);
+	Color get_atmosphere_rayleigh_color() const;
+	void set_atmosphere_mie_density(float p_density);
+	float get_atmosphere_mie_density() const;
+	void set_atmosphere_mie_anisotropy(float p_anisotropy);
+	float get_atmosphere_mie_anisotropy() const;
+	void set_atmosphere_rayleigh_height(float p_height);
+	float get_atmosphere_rayleigh_height() const;
+	void set_atmosphere_mie_height(float p_height);
+	float get_atmosphere_mie_height() const;
 
 	// Volumetric Fog
 	void set_volumetric_fog_enabled(bool p_enable);

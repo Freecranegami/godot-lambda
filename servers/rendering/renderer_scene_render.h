@@ -161,6 +161,17 @@ public:
 
 	// Depth Fog
 	void environment_set_fog_depth(RID p_env, float p_curve, float p_begin, float p_end);
+
+	// Atmosphere
+	void environment_set_atmosphere(RID p_env, bool p_enable, float p_density, const Color &p_rayleigh_color, float p_mie_density, float p_mie_anisotropy, float p_rayleigh_height, float p_mie_height);
+	bool environment_get_atmosphere_enabled(RID p_env) const;
+	float environment_get_atmosphere_density(RID p_env) const;
+	Color environment_get_atmosphere_rayleigh_color(RID p_env) const;
+	float environment_get_atmosphere_mie_density(RID p_env) const;
+	float environment_get_atmosphere_mie_anisotropy(RID p_env) const;
+	float environment_get_atmosphere_rayleigh_height(RID p_env) const;
+	float environment_get_atmosphere_mie_height(RID p_env) const;
+
 	float environment_get_fog_depth_curve(RID p_env) const;
 	float environment_get_fog_depth_begin(RID p_env) const;
 	float environment_get_fog_depth_end(RID p_env) const;

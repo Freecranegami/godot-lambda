@@ -190,6 +190,9 @@ private:
 		float volumetric_fog_inv_length;
 		float volumetric_fog_detail_spread;
 		float volumetric_fog_pad[2];
+
+		float atmosphere_rayleigh[4];
+		float atmosphere_mie[4];
 	};
 
 	struct UBODATA {

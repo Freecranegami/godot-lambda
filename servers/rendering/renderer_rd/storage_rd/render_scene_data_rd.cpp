@@ -241,6 +241,20 @@ void RenderSceneDataRD::update_ubo(RID p_uniform_buffer, RSE::ViewportDebugDraw 
 		ubo.volumetric_fog_inv_length = volumetric_fog_length > 0.0 ? 1.0 / volumetric_fog_length : 1.0;
 		const float volumetric_fog_detail_spread = render_scene_render->environment_get_volumetric_fog_detail_spread(p_env);
 		ubo.volumetric_fog_detail_spread = volumetric_fog_detail_spread > 0.0 ? 1.0 / volumetric_fog_detail_spread : 1.0; // Reverse lookup.
+
+		// Atmosphere. The base coefficients are the Earth values per kilometer.
+		const float atmosphere_density = render_scene_render->environment_get_atmosphere_density(p_env);
+		const Color rayleigh_color = render_scene_render->environment_get_atmosphere_rayleigh_color(p_env);
+		const float rayleigh_height = MAX(render_scene_render->environment_get_atmosphere_rayleigh_height(p_env), 0.01f);
+		const float mie_height = MAX(render_scene_render->environment_get_atmosphere_mie_height(p_env), 0.01f);
+		ubo.atmosphere_rayleigh[0] = rayleigh_color.r * 0.0331f * atmosphere_density;
+		ubo.atmosphere_rayleigh[1] = rayleigh_color.g * 0.0331f * atmosphere_density;
+		ubo.atmosphere_rayleigh[2] = rayleigh_color.b * 0.0331f * atmosphere_density;
+		ubo.atmosphere_rayleigh[3] = 1.0f / rayleigh_height;
+		ubo.atmosphere_mie[0] = 0.021f * render_scene_render->environment_get_atmosphere_mie_density(p_env) * atmosphere_density;
+		ubo.atmosphere_mie[1] = render_scene_render->environment_get_atmosphere_mie_anisotropy(p_env);
+		ubo.atmosphere_mie[2] = 1.0f / mie_height;
+		ubo.atmosphere_mie[3] = 0.0f;
 	} else {
 		if (!(p_reflection_probe_instance.is_valid() && RendererRD::LightStorage::get_singleton()->reflection_probe_is_interior(p_reflection_probe_instance))) {
 			ubo.flags |= SCENE_DATA_FLAGS_USE_AMBIENT_LIGHT;
