@@ -1,12 +1,14 @@
-# Godot Engine
+# Godot Lambda
 
 <p align="center">
-  <a href="https://godotengine.org">
-    <img src="misc/logo/logo_outlined.svg" width="400" alt="Godot Engine logo">
+  <a href="https://github.com/Freecranegami/godot-lambda">
+    <img src="misc/logo/icon.svg" width="200" alt="Godot Lambda logo">
   </a>
 </p>
 
 ## 2D and 3D cross-platform game engine
+
+**Godot Lambda is a fork of [Godot Engine](https://godotengine.org)** focused on graphical features for the Compatibility and Mobile renderers (SSR, SSIL, froxel volumetric fog) and a touch-first mobile editor.
 
 **[Godot Engine](https://godotengine.org) is a feature-packed, cross-platform
 game engine to create 2D and 3D games from a unified interface.** It provides a
