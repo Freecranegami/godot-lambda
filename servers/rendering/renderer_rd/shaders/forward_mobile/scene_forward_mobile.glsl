@@ -1095,7 +1095,6 @@ hvec4 fog_process(vec3 vertex) {
 	return hvec4(fog_color, fog_amount);
 }
 
-
 // Lightweight analytic atmospheric scattering (single scattering, no lookup tables).
 // Computes the optical depth of exponentially falling Rayleigh and Mie densities between the camera and the
 // fragment, then returns the in-scattered sun and ambient light and the per-channel transmittance.

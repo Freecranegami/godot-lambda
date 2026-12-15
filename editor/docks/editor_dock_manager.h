@@ -37,6 +37,7 @@
 class Button;
 class ConfigFile;
 class Control;
+class HBoxContainer;
 class EditorDock;
 class PopupMenu;
 class TabBar;
@@ -110,6 +111,14 @@ private:
 	bool forced_focus = false;
 
 	bool portrait_layout = false;
+
+	// Compact (portrait) layout: the viewport gets the whole screen and one side's docks slide in
+	// at a time, opened from a bar of large buttons at the bottom. 0 = closed, 1 = left, 2 = right.
+	int compact_open_side = 0;
+	HBoxContainer *compact_bar = nullptr;
+	Button *compact_buttons[2] = { nullptr, nullptr };
+	void _compact_button_toggled(bool p_pressed, int p_side);
+	void _apply_compact_layout();
 	// Landscape split offsets of the main dock split, restored when leaving portrait.
 	PackedInt32Array portrait_saved_hsplit_offsets;
 
@@ -172,6 +181,10 @@ public:
 	bool are_docks_visible() const;
 
 	void set_portrait_layout(bool p_portrait);
+	void set_compact_open_side(int p_side);
+	int get_compact_open_side() const { return compact_open_side; }
+	// Whether a dock slot may be shown right now. Portrait only shows the open side.
+	bool is_slot_shown(int p_slot) const;
 
 	void add_dock(EditorDock *p_dock);
 	void remove_dock(EditorDock *p_dock);

@@ -683,45 +683,113 @@ void EditorDockManager::set_portrait_layout(bool p_portrait) {
 	}
 
 	// Portrait stacks the layout instead of moving docks: the left docks go above the main
-	// screen and the right docks below it, each as a full-width row. Inside a row the
-	// docks sit side by side. Every dock keeps its own slot, so nothing disappears and the
-	// saved desktop arrangement stays valid.
+	// screen and the right docks below it, each as a full-width row, and inside a row the
+	// docks sit side by side. Only one side is open at a time (see set_compact_open_side),
+	// so the viewport is not squeezed. Every dock keeps its own slot, so the saved desktop
+	// arrangement stays valid.
 	main_hsplit->set_vertical(p_portrait);
 	for (DockSplitContainer *column : vsplits) {
 		column->set_vertical(!p_portrait);
 	}
 
 	if (p_portrait) {
-		Size2 area = main_hsplit->get_size();
-		if (area.y <= 0) {
-			area = EditorNode::get_singleton()->get_window()->get_size();
-		}
-		const int top = CLAMP(int(area.y * 0.24), int(120 * EDSCALE), int(320 * EDSCALE));
-		const int bottom = CLAMP(int(area.y * 0.30), int(140 * EDSCALE), int(380 * EDSCALE));
-
-		// The center column is the third child. Rows before it are docks on top, rows after it are docks below.
-		Vector<int> visible;
-		for (int i = 0; i < main_hsplit->get_child_count(false); i++) {
-			Control *c = Object::cast_to<Control>(main_hsplit->get_child(i, false));
-			if (c && c->is_visible() && !c->is_set_as_top_level()) {
-				visible.push_back(i);
+		if (!compact_bar) {
+			compact_bar = memnew(HBoxContainer);
+			compact_bar->set_name("CompactDockBar");
+			for (int i = 0; i < 2; i++) {
+				Button *button = memnew(Button);
+				button->set_text(i == 0 ? TTR("Scene") : TTR("Inspector"));
+				button->set_toggle_mode(true);
+				button->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+				button->set_custom_minimum_size(Size2(0, 44 * EDSCALE));
+				button->connect("toggled", callable_mp(this, &EditorDockManager::_compact_button_toggled).bind(i + 1));
+				compact_bar->add_child(button);
+				compact_buttons[i] = button;
 			}
+			main_vsplit->get_parent()->add_child(compact_bar);
 		}
-		PackedInt32Array offsets;
-		for (int i = 0; i + 1 < visible.size(); i++) {
-			if (visible[i] < 2) {
-				offsets.push_back(top);
-			} else {
-				offsets.push_back(-bottom);
-			}
+		compact_bar->show();
+		compact_open_side = 0;
+		_apply_compact_layout();
+	} else {
+		if (compact_bar) {
+			compact_bar->hide();
 		}
-		main_hsplit->set_split_offsets(offsets);
-	} else if (!portrait_saved_hsplit_offsets.is_empty()) {
-		main_hsplit->set_split_offsets(portrait_saved_hsplit_offsets);
-		portrait_saved_hsplit_offsets.clear();
+		compact_open_side = 0;
+		_apply_compact_layout();
+		if (!portrait_saved_hsplit_offsets.is_empty()) {
+			main_hsplit->set_split_offsets(portrait_saved_hsplit_offsets);
+			portrait_saved_hsplit_offsets.clear();
+		}
 	}
 
 	_update_layout();
+}
+
+bool EditorDockManager::is_slot_shown(int p_slot) const {
+	if (!portrait_layout || p_slot < EditorDock::DOCK_SLOT_LEFT_UL || p_slot > EditorDock::DOCK_SLOT_RIGHT_BR) {
+		return true;
+	}
+	const int side = p_slot <= EditorDock::DOCK_SLOT_LEFT_BR ? 1 : 2;
+	return compact_open_side == side;
+}
+
+void EditorDockManager::_compact_button_toggled(bool p_pressed, int p_side) {
+	if (p_pressed) {
+		set_compact_open_side(p_side);
+	} else if (compact_open_side == p_side) {
+		set_compact_open_side(0);
+	}
+}
+
+void EditorDockManager::set_compact_open_side(int p_side) {
+	if (compact_open_side == p_side) {
+		return;
+	}
+	compact_open_side = p_side;
+	_apply_compact_layout();
+}
+
+void EditorDockManager::_apply_compact_layout() {
+	for (int i = 0; i < 2; i++) {
+		if (compact_buttons[i]) {
+			compact_buttons[i]->set_pressed_no_signal(portrait_layout && compact_open_side == i + 1);
+		}
+	}
+
+	// Hide first, then show, so the split container never sees two columns competing for the same space.
+	for (int pass = 0; pass < 2; pass++) {
+		for (int i = 0; i < EditorDock::DOCK_SLOT_MAX; i++) {
+			if (is_slot_shown(i) == (pass == 1)) {
+				dock_slots[i]->update_visibility();
+			}
+		}
+	}
+
+	if (!portrait_layout) {
+		return;
+	}
+
+	Size2 area = main_hsplit->get_size();
+	if (area.y <= 0) {
+		area = EditorNode::get_singleton()->get_window()->get_size();
+	}
+	// The open side takes about half the height. The viewport keeps the rest.
+	const int drawer = CLAMP(int(area.y * 0.5), int(160 * EDSCALE), int(520 * EDSCALE));
+
+	// The center column is the third child. Columns before it are on top, columns after it below.
+	Vector<int> visible;
+	for (int i = 0; i < main_hsplit->get_child_count(false); i++) {
+		Control *c = Object::cast_to<Control>(main_hsplit->get_child(i, false));
+		if (c && c->is_visible() && !c->is_set_as_top_level()) {
+			visible.push_back(i);
+		}
+	}
+	PackedInt32Array offsets;
+	for (int i = 0; i + 1 < visible.size(); i++) {
+		offsets.push_back(visible[i] < 2 ? drawer : -drawer);
+	}
+	main_hsplit->set_split_offsets(offsets);
 }
 
 void EditorDockManager::set_dock_slot_highlighted(int p_slot, bool p_highlighted) {
@@ -795,6 +863,9 @@ void EditorDockManager::open_dock(EditorDock *p_dock, bool p_set_current) {
 		}
 
 		_move_dock(p_dock, slot, tab_index, p_set_current && slot->can_switch_dock());
+		if (portrait_layout && p_set_current && slot_index >= EditorDock::DOCK_SLOT_LEFT_UL && slot_index <= EditorDock::DOCK_SLOT_RIGHT_BR) {
+			set_compact_open_side(slot_index <= EditorDock::DOCK_SLOT_LEFT_BR ? 1 : 2);
+		}
 	} else {
 		_open_dock_in_window(p_dock, true, true);
 		return;

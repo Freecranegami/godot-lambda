@@ -115,6 +115,44 @@ jobs:
         uses: ./.github/actions/godot-cache-save
         continue-on-error: true
 
+      # Every build must be signed with the same key, or Android refuses to update the installed app
+      # ("conflicts with existing package"). Use the repository secrets when they exist. Otherwise a key
+      # is generated once and kept in the Actions cache.
+      - name: Restore signing key
+        id: signing-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/lambda-signing
+          key: lambda-signing-v1
+
+      - name: Prepare signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.LAMBDA_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.LAMBDA_KEYSTORE_PASSWORD }}
+        run: |
+          dir="$HOME/lambda-signing"
+          mkdir -p "$dir"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$dir/lambda.keystore"
+            echo -n "$KEYSTORE_PASSWORD" > "$dir/password.txt"
+          elif [ ! -f "$dir/lambda.keystore" ]; then
+            openssl rand -hex 16 | tr -d '\n' > "$dir/password.txt"
+            keytool -genkeypair -keystore "$dir/lambda.keystore" -alias lambda -keyalg RSA -keysize 2048 \
+              -validity 36500 -storepass "$(cat "$dir/password.txt")" -keypass "$(cat "$dir/password.txt")" \
+              -dname "CN=Godot Lambda, O=Godot Lambda"
+          fi
+          echo "::add-mask::$(cat "$dir/password.txt")"
+          echo "GODOT_ANDROID_SIGN_KEYSTORE=$dir/lambda.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_ALIAS=lambda" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_SIGN_PASSWORD=$(cat "$dir/password.txt")" >> "$GITHUB_ENV"
+
+      - name: Save signing key
+        if: steps.signing-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/lambda-signing
+          key: lambda-signing-v1
+
       - name: Generate Android editor APK
         env:
           GRADLE_OPTS: -Xmx4g

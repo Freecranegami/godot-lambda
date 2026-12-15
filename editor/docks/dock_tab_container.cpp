@@ -243,7 +243,8 @@ void DockTabContainer::_notification(int p_what) {
 
 void DockTabContainer::update_visibility() {
 	// Hide the dock container if there are no tabs.
-	set_visible(EditorDockManager::get_singleton()->are_docks_visible() && get_tab_count() > 0);
+	EditorDockManager *manager = EditorDockManager::get_singleton();
+	set_visible(manager->are_docks_visible() && get_tab_count() > 0 && manager->is_slot_shown(dock_slot));
 }
 
 DockTabContainer::TabStyle DockTabContainer::get_tab_style() const {
