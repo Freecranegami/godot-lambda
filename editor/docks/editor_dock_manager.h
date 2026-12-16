@@ -182,6 +182,7 @@ public:
 
 	void set_portrait_layout(bool p_portrait);
 	void set_compact_open_side(int p_side);
+	HBoxContainer *get_compact_bar() const { return compact_bar; }
 	int get_compact_open_side() const { return compact_open_side; }
 	// Whether a dock slot may be shown right now. Portrait only shows the open side.
 	bool is_slot_shown(int p_slot) const;

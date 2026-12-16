@@ -308,6 +308,7 @@ private:
 	int last_vk_height = -1;
 	void _screen_orientation_changed(int p_new_orientation);
 	void _update_portrait_mode();
+	void _update_portrait_chrome();
 #endif
 
 	bool portrait_mode = false;

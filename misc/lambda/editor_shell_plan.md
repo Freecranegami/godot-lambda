@@ -8,8 +8,10 @@ Goal: an editor that feels built for a phone first. Dark, high contrast, rounded
 - Real fullscreen on Android again.
 - Popups that are taller than the screen (Preview Sun/Environment) now clamp and scroll.
 
+- **Portrait bottom navigation bar**: the 2D/3D/Script/Game/AssetLib tabs move from the top bar into the bottom bar, next to two icon-only dock buttons (Scene and files, Inspector). The top bar keeps the menu and run controls. The renderer picker, update spinner and project title are hidden in portrait. Targets are at least 52 dp.
+
 ## Next (in order)
-1. **Bottom navigation bar** in portrait: Scene, Inspector, Files, Output as large icon tabs, replacing the crowded top bar buttons. The main-screen switcher (2D, 3D, Script, Game, AssetLib) moves into one dropdown.
+1. **Bottom navigation bar**: add Output as a third dock button and show a badge for new errors.
 2. **Dock sheets**: tapping a bottom tab slides up a sheet over the viewport with a drag handle, so the viewport stays large when no dock is open.
 3. **Floating action cluster** over the viewport: play, stop, undo, redo, transform mode, snapping. Replaces the thin toolbar rows.
 4. **Touch-first inspector rows**: taller rows, bigger number steppers and switches, group headers that collapse with a tap.

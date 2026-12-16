@@ -696,12 +696,19 @@ void EditorDockManager::set_portrait_layout(bool p_portrait) {
 		if (!compact_bar) {
 			compact_bar = memnew(HBoxContainer);
 			compact_bar->set_name("CompactDockBar");
+			compact_bar->add_theme_constant_override("separation", 2 * EDSCALE);
 			for (int i = 0; i < 2; i++) {
+				// Icon only, so the main screen tabs and both dock buttons fit one row on a phone.
 				Button *button = memnew(Button);
-				button->set_text(i == 0 ? TTR("Scene") : TTR("Inspector"));
+				button->set_tooltip_text(i == 0 ? TTR("Scene and files") : TTR("Inspector"));
+				button->set_accessibility_name(i == 0 ? TTRC("Scene and files") : TTRC("Inspector"));
+				button->set_button_icon(EditorNode::get_singleton()->get_editor_theme()->get_icon(i == 0 ? SNAME("Node") : SNAME("Object"), EditorStringName(EditorIcons)));
+				button->set_icon_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+				button->set_expand_icon(false);
 				button->set_toggle_mode(true);
 				button->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-				button->set_custom_minimum_size(Size2(0, 44 * EDSCALE));
+				button->set_stretch_ratio(0.6);
+				button->set_custom_minimum_size(Size2(52 * EDSCALE, 52 * EDSCALE));
 				button->connect("toggled", callable_mp(this, &EditorDockManager::_compact_button_toggled).bind(i + 1));
 				compact_bar->add_child(button);
 				compact_buttons[i] = button;

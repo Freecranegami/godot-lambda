@@ -8543,6 +8543,37 @@ void EditorNode::_update_portrait_mode() {
 	if (editor_dock_manager) {
 		editor_dock_manager->set_portrait_layout(portrait_mode);
 	}
+	_update_portrait_chrome();
+}
+
+// In portrait the top bar cannot hold the menu, the 2D/3D/Script tabs, the run buttons and the
+// renderer selector. The main screen tabs move into the bottom bar next to the dock buttons,
+// where they are in thumb reach, and the rarely used top bar items are hidden.
+void EditorNode::_update_portrait_chrome() {
+	if (!title_bar || !editor_main_screen || !editor_dock_manager) {
+		return;
+	}
+	Control *tabs = editor_main_screen->get_internal_container();
+	HBoxContainer *bar = editor_dock_manager->get_compact_bar();
+	if (portrait_mode && bar) {
+		if (tabs->get_parent() != bar) {
+			tabs->reparent(bar, false);
+			bar->move_child(tabs, 0);
+			tabs->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+			tabs->set_custom_minimum_size(Size2(0, 52 * EDSCALE));
+		}
+		right_menu_hb->hide();
+		project_title->hide();
+	} else {
+		if (tabs->get_parent() != title_bar) {
+			tabs->reparent(title_bar, false);
+			title_bar->move_child(tabs, left_spacer->get_index());
+			tabs->set_h_size_flags(Control::SIZE_FILL);
+			tabs->set_custom_minimum_size(Size2());
+		}
+		right_menu_hb->show();
+		project_title->set_visible(bool(EDITOR_GET("interface/editor/appearance/expand_to_title")) && DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_EXTEND_TO_TITLE) && menu_type == MENU_TYPE_GLOBAL);
+	}
 }
 #endif
 
