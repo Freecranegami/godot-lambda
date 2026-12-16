@@ -32,6 +32,7 @@
 
 #include "core/templates/paged_allocator.h"
 #include "servers/rendering/multi_uma_buffer.h"
+#include "servers/rendering/renderer_rd/effects/ss_effects.h"
 #include "servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
 
@@ -94,6 +95,24 @@ private:
 
 		RID get_motion_vectors_fb();
 
+		// Screen-space effects (SSAO/SSR). Mobile has no depth prepass by default, so an opt-in prepass writes depth and
+		// normal + roughness only when the environment asks for one of these effects.
+		struct SSEffectsData {
+			Projection ssr_last_frame_projection;
+			Transform3D ssr_last_frame_transform;
+
+			RendererRD::SSEffects::SSAORenderBuffers ssao;
+			RendererRD::SSEffects::SSRRenderBuffers ssr;
+
+			// Set every frame, tells the scene shader whether the results are valid for this frame.
+			bool ssao_active = false;
+			bool ssr_active = false;
+		} ss_effects_data;
+
+		void ensure_normal_roughness_texture();
+		RID get_normal_roughness() const;
+		RID get_normal_roughness_fb();
+
 	private:
 		RenderSceneBuffersRD *render_buffers = nullptr;
 	};
@@ -119,6 +138,7 @@ private:
 		PASS_MODE_DEPTH_MATERIAL,
 		// PASS_MODE_SDF,
 		PASS_MODE_MOTION_VECTORS,
+		PASS_MODE_DEPTH_NORMAL_ROUGHNESS_SSFX, // Opaque prepass feeding SSAO/SSR.
 	};
 
 	struct RenderElementInfo;
@@ -440,9 +460,27 @@ protected:
 	virtual RID _render_buffers_get_normal_texture(Ref<RenderSceneBuffersRD> p_render_buffers) override;
 	virtual RID _render_buffers_get_velocity_texture(Ref<RenderSceneBuffersRD> p_render_buffers) override;
 
-	virtual void environment_set_ssao_quality(RSE::EnvironmentSSAOQuality p_quality, bool p_half_size, float p_adaptive_target, int p_blur_passes, float p_fadeout_from, float p_fadeout_to) override {}
+	/* Screen-space effects (SSAO, SSR) */
+
+	RendererRD::SSEffects *ss_effects = nullptr;
+
+	struct SSAOQualityCache {
+		bool valid = false;
+		RSE::EnvironmentSSAOQuality quality = RSE::ENV_SSAO_QUALITY_MEDIUM;
+		bool half_size = false;
+		float adaptive_target = 0.5;
+		int blur_passes = 2;
+		float fadeout_from = 50.0;
+		float fadeout_to = 300.0;
+	} ssao_quality_cache;
+
+	RendererRD::SSEffects *_get_ss_effects();
+	void _process_ssao(Ref<RenderSceneBuffersRD> p_render_buffers, RID p_environment, RID p_normal_buffer, const Projection &p_projection);
+	void _process_ssr(Ref<RenderSceneBuffersRD> p_render_buffers, RID p_environment, RID p_normal_buffer, const Projection &p_projection, const Transform3D &p_transform);
+
+	virtual void environment_set_ssao_quality(RSE::EnvironmentSSAOQuality p_quality, bool p_half_size, float p_adaptive_target, int p_blur_passes, float p_fadeout_from, float p_fadeout_to) override;
 	virtual void environment_set_ssil_quality(RSE::EnvironmentSSILQuality p_quality, bool p_half_size, float p_adaptive_target, int p_blur_passes, float p_fadeout_from, float p_fadeout_to) override {}
-	virtual void environment_set_ssr_half_size(bool p_half_size) override {}
+	virtual void environment_set_ssr_half_size(bool p_half_size) override {} // Mobile always traces SSR at half size.
 	virtual void environment_set_ssr_roughness_quality(RSE::EnvironmentSSRRoughnessQuality p_quality) override {}
 
 	virtual void sub_surface_scattering_set_quality(RSE::SubSurfaceScatteringQuality p_quality) override {}

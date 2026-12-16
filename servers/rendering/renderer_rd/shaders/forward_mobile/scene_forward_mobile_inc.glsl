@@ -241,6 +241,14 @@ bool sc_use_atmosphere() {
 	return ((sc_packed_2() >> 3) & 1U) != 0;
 }
 
+bool sc_use_ssao() {
+	return ((sc_packed_2() >> 4) & 1U) != 0;
+}
+
+bool sc_use_ssr() {
+	return ((sc_packed_2() >> 5) & 1U) != 0;
+}
+
 layout(constant_id = 3) const bool sc_emulate_point_size = false;
 
 #ifdef POINT_SIZE_USED
@@ -447,6 +455,10 @@ material_feedback;
 
 // Integrated volumetric fog (froxels). A default texture is bound if volumetric fog is not used.
 layout(set = 1, binding = 26) uniform texture3D volumetric_fog_texture;
+
+// Screen-space ambient occlusion and reflections, computed from the depth + normal prepass. Default textures are bound if unused.
+layout(set = 1, binding = 27) uniform texture2D ao_buffer;
+layout(set = 1, binding = 28) uniform texture2D ssr_buffer;
 
 /* Set 2 Skeleton & Instancing (can change per item) */
 

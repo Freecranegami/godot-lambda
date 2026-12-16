@@ -989,6 +989,10 @@ layout(location = 4) out float depth_output_buffer;
 
 #endif // MODE_RENDER_MATERIAL
 
+#ifdef MODE_RENDER_NORMAL_ROUGHNESS
+layout(location = 0) out vec4 normal_roughness_output_buffer;
+#endif // MODE_RENDER_NORMAL_ROUGHNESS
+
 #else // RENDER DEPTH
 
 #ifdef MODE_MULTIPLE_RENDER_TARGETS
@@ -2014,6 +2018,23 @@ void main() {
 #endif
 	} //Reflection probes
 
+	if (sc_use_ssr()) {
+		// SSR is traced from the previous frame, so the result is not premultiplied by the current frame's brightness scaling.
+		hvec4 ssr = hvec4(textureLod(sampler2D(ssr_buffer, SAMPLER_LINEAR_CLAMP), screen_uv, 0.0));
+		ssr.rgb *= sc_luminance_multiplier();
+
+		// Apply fade when approaching 0.7 roughness to smoothen the harsh cutoff in the main SSR trace pass.
+		ssr *= smoothstep(half(0.0), half(1.0), half(1.0) - clamp((roughness - half(0.6)) / (half(0.7) - half(0.6)), half(0.0), half(1.0)));
+
+		indirect_specular_light = indirect_specular_light * (half(1.0) - ssr.a) + ssr.rgb;
+	}
+
+	if (sc_use_ssao()) {
+		half ssao = half(texture(sampler2D(ao_buffer, SAMPLER_LINEAR_CLAMP), screen_uv).r);
+		ao = min(ao, ssao);
+		ao_light_affect = mix(ao_light_affect, max(ao_light_affect, half(scene_data.ssao_light_affect)), half(scene_data.ssao_ao_affect));
+	}
+
 	// finalize ambient light here
 	ambient_light *= ao;
 #ifndef SPECULAR_OCCLUSION_DISABLED
@@ -2478,6 +2499,17 @@ void main() {
 	emission_output_buffer.rgb = emission;
 	emission_output_buffer.a = 0.0;
 #endif // MODE_RENDER_MATERIAL
+
+#ifdef MODE_RENDER_NORMAL_ROUGHNESS
+	// View space normal and roughness for the screen-space effects (SSAO, SSR).
+	// Roughness is stored in the lower half of the range (values over 0.5 mark dynamic objects, which Mobile does not track).
+#ifdef NORMAL_USED
+	normal_roughness_output_buffer = vec4(vec3(normal) * 0.5 + 0.5, float(roughness) * (127.0 / 255.0));
+#else
+	// The shader has no normal, assume the surface faces the camera.
+	normal_roughness_output_buffer = vec4(0.5, 0.5, 1.0, float(roughness) * (127.0 / 255.0));
+#endif
+#endif // MODE_RENDER_NORMAL_ROUGHNESS
 
 #else // MODE_RENDER_DEPTH
 

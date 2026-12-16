@@ -189,7 +189,9 @@ private:
 		// Used by renderers that sample the volumetric fog in the scene shader (Mobile).
 		float volumetric_fog_inv_length;
 		float volumetric_fog_detail_spread;
-		float volumetric_fog_pad[2];
+		// Used by renderers that apply SSAO in the scene shader (Mobile).
+		float ssao_light_affect;
+		float ssao_ao_affect;
 
 		float atmosphere_rayleigh[4];
 		float atmosphere_mie[4];

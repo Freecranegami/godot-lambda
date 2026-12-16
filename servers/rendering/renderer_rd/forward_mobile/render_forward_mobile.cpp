@@ -42,6 +42,8 @@
 #include "servers/rendering/rendering_server_default.h"
 #include "servers/rendering/storage/ltc_lut.gen.h"
 
+#define RB_TEX_SSFX_NORMAL_ROUGHNESS SNAME("ssfx_normal_roughness")
+
 #ifndef XR_DISABLED
 #include "servers/xr/xr_interface.h"
 #include "servers/xr/xr_server.h"
@@ -181,7 +183,47 @@ void RenderForwardMobile::RenderBufferDataForwardMobile::free_data() {
 	// this should already be done but JIC..
 	if (render_buffers) {
 		render_buffers->clear_context(RB_SCOPE_MOBILE);
+		render_buffers->clear_context(RB_SCOPE_SSDS);
+		render_buffers->clear_context(RB_SCOPE_SSAO);
+		render_buffers->clear_context(RB_SCOPE_SSR);
+		render_buffers->clear_context(RB_SCOPE_SSLF);
 	}
+}
+
+void RenderForwardMobile::RenderBufferDataForwardMobile::ensure_normal_roughness_texture() {
+	ERR_FAIL_NULL(render_buffers);
+
+	if (!render_buffers->has_texture(RB_SCOPE_MOBILE, RB_TEX_SSFX_NORMAL_ROUGHNESS)) {
+		render_buffers->create_texture(RB_SCOPE_MOBILE, RB_TEX_SSFX_NORMAL_ROUGHNESS, RD::DATA_FORMAT_R8G8B8A8_UNORM, RenderSceneBuffersRD::get_color_usage_bits(false, false, render_buffers->get_can_be_storage()));
+	}
+}
+
+RID RenderForwardMobile::RenderBufferDataForwardMobile::get_normal_roughness() const {
+	ERR_FAIL_NULL_V(render_buffers, RID());
+	return render_buffers->has_texture(RB_SCOPE_MOBILE, RB_TEX_SSFX_NORMAL_ROUGHNESS) ? render_buffers->get_texture(RB_SCOPE_MOBILE, RB_TEX_SSFX_NORMAL_ROUGHNESS) : RID();
+}
+
+RID RenderForwardMobile::RenderBufferDataForwardMobile::get_normal_roughness_fb() {
+	ERR_FAIL_NULL_V(render_buffers, RID());
+
+	RID normal_roughness = get_normal_roughness();
+	// The prepass writes into the regular (non-MSAA) depth texture, which the screen-space effects read from.
+	RID depth = render_buffers->get_depth_texture();
+	if (normal_roughness.is_null() || depth.is_null()) {
+		return RID();
+	}
+
+	Vector<RID> textures;
+	textures.push_back(normal_roughness);
+	textures.push_back(depth);
+
+	Vector<RD::FramebufferPass> passes;
+	RD::FramebufferPass pass;
+	pass.color_attachments.push_back(0);
+	pass.depth_attachment = 1;
+	passes.push_back(pass);
+
+	return FramebufferCacheRD::get_singleton()->get_cache_multipass(textures, passes, 1);
 }
 
 void RenderForwardMobile::RenderBufferDataForwardMobile::configure(RenderSceneBuffersRD *p_render_buffers) {
@@ -769,6 +811,37 @@ RID RenderForwardMobile::_setup_render_pass_uniform_set(RenderListType p_render_
 		uniforms.push_back(u);
 	}
 
+	{
+		// SSAO result (falls back to white, meaning no occlusion).
+		RD::Uniform u;
+		u.binding = 27;
+		u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+		RID ao_texture;
+		if (rb_data.is_valid() && rb_data->ss_effects_data.ssao_active && rb->has_texture(RB_SCOPE_SSAO, RB_FINAL)) {
+			ao_texture = rb->get_texture(RB_SCOPE_SSAO, RB_FINAL);
+		}
+		if (ao_texture.is_null()) {
+			ao_texture = texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE);
+		}
+		u.append_id(ao_texture);
+		uniforms.push_back(u);
+	}
+	{
+		// SSR result (falls back to black, meaning no reflection).
+		RD::Uniform u;
+		u.binding = 28;
+		u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+		RID ssr_texture;
+		if (rb_data.is_valid() && rb_data->ss_effects_data.ssr_active && rb->has_texture(RB_SCOPE_SSR, RB_FINAL)) {
+			ssr_texture = rb->get_texture(RB_SCOPE_SSR, RB_FINAL);
+		}
+		if (ssr_texture.is_null()) {
+			ssr_texture = texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_BLACK);
+		}
+		u.append_id(ssr_texture);
+		uniforms.push_back(u);
+	}
+
 	return UniformSetCacheRD::get_singleton()->get_cache_vec(scene_shader.get_default_shader_rd(is_multiview), RENDER_PASS_UNIFORM_SET, uniforms);
 }
 
@@ -1013,6 +1086,23 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	}
 	if (ce_has_post_transparent) {
 		using_subpass_post_process = false;
+	}
+
+	// Screen-space effects need a depth + normal prepass and (for SSR) the finished color of the previous frame.
+	// Both are opt-in through the environment. Multiview and reflection probes are not supported.
+	bool using_ssao = false;
+	bool using_ssr = false;
+	if (rb_data.is_valid() && !is_multiview && !is_reflection_probe && is_environment(p_render_data->environment) && get_debug_draw_mode() != RSE::VIEWPORT_DEBUG_DRAW_UNSHADED) {
+		using_ssao = environment_get_ssao_enabled(p_render_data->environment);
+		using_ssr = environment_get_ssr_enabled(p_render_data->environment);
+	}
+	if (using_ssr) {
+		// We need the final color in the internal texture, which the subpass post process does not leave there.
+		using_subpass_post_process = false;
+	}
+	if (rb_data.is_valid()) {
+		rb_data->ss_effects_data.ssao_active = false;
+		rb_data->ss_effects_data.ssr_active = false;
 	}
 
 	if (use_msaa && _compositor_effects_has_flag(p_render_data, RSE::COMPOSITOR_EFFECT_FLAG_ACCESS_RESOLVED_DEPTH, RSE::COMPOSITOR_EFFECT_CALLBACK_TYPE_ANY)) {
@@ -1314,6 +1404,50 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 		}
 	}
 
+	bool ssr_ready = false;
+	if ((using_ssao || using_ssr) && render_list[RENDER_LIST_OPAQUE].elements.size() > 0) {
+		RendererRD::SSEffects *sse = _get_ss_effects();
+		rb_data->ensure_normal_roughness_texture();
+		RID normal_roughness_fb = rb_data->get_normal_roughness_fb();
+
+		if (sse && normal_roughness_fb.is_valid()) {
+			RENDER_TIMESTAMP("Render Depth + Normal Prepass (SSAO/SSR)");
+			RD::get_singleton()->draw_command_begin_label("Render SSAO/SSR Prepass");
+
+			_update_render_base_uniform_set();
+			_setup_environment(p_render_data, is_reflection_probe, screen_size, screen_size, p_default_bg_color, true);
+
+			Vector<Color> prepass_clear;
+			prepass_clear.push_back(Color(0.5, 0.5, 1.0, 0.0));
+
+			RID prepass_uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_OPAQUE, nullptr, false, RID(), samplers);
+			RenderListParameters prepass_params(render_list[RENDER_LIST_OPAQUE].elements.ptr(), render_list[RENDER_LIST_OPAQUE].element_info.ptr(), render_list[RENDER_LIST_OPAQUE].elements.size(), reverse_cull, PASS_MODE_DEPTH_NORMAL_ROUGHNESS_SSFX, prepass_uniform_set, base_specialization, false, Vector2(), p_render_data->scene_data->lod_distance_multiplier, p_render_data->scene_data->screen_mesh_lod_threshold);
+			_render_list_with_draw_list(&prepass_params, normal_roughness_fb, RD::DRAW_CLEAR_ALL, prepass_clear, 0.0f);
+
+			RD::get_singleton()->draw_command_end_label();
+
+			RID normal_roughness = rb_data->get_normal_roughness();
+			const Projection &projection = p_render_data->scene_data->view_projection[0];
+
+			if (using_ssr) {
+				sse->allocate_last_frame_buffer(rb, false, true);
+			}
+			if (using_ssao) {
+				RENDER_TIMESTAMP("Prepare Depth for SSAO");
+				sse->downsample_depth(rb, 0, projection);
+				_process_ssao(rb, p_render_data->environment, normal_roughness, projection);
+				rb_data->ss_effects_data.ssao_active = true;
+			}
+			if (using_ssr) {
+				_process_ssr(rb, p_render_data->environment, normal_roughness, projection, p_render_data->scene_data->cam_transform);
+				rb_data->ss_effects_data.ssr_active = true;
+				ssr_ready = true;
+			}
+		}
+	}
+	base_specialization.use_ssao = rb_data.is_valid() && rb_data->ss_effects_data.ssao_active;
+	base_specialization.use_ssr = rb_data.is_valid() && rb_data->ss_effects_data.ssr_active;
+
 	{
 		RDD::BreadcrumbMarker breadcrumb;
 		if (rb_data.is_valid()) {
@@ -1504,6 +1638,13 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 				RD::get_singleton()->draw_command_end_label(); // Render Transparent Pass
 			}
 		}
+	}
+
+	if (ssr_ready) {
+		RD::get_singleton()->draw_command_begin_label("Copy Framebuffer for SSR");
+		RENDER_TIMESTAMP("Copy Final Framebuffer (SSR)");
+		ss_effects->copy_internal_texture_to_last_frame(rb, *copy_effects);
+		RD::get_singleton()->draw_command_end_label();
 	}
 
 	if (rb_data.is_valid() && !using_subpass_post_process) {
@@ -2541,7 +2682,10 @@ void RenderForwardMobile::_render_list(RenderingDevice::DrawListID p_draw_list, 
 		} break;
 		case PASS_MODE_MOTION_VECTORS: {
 			_render_list_template<PASS_MODE_MOTION_VECTORS>(p_draw_list, p_framebuffer_Format, p_params, p_from_element, p_to_element);
-		}
+		} break;
+		case PASS_MODE_DEPTH_NORMAL_ROUGHNESS_SSFX: {
+			_render_list_template<PASS_MODE_DEPTH_NORMAL_ROUGHNESS_SSFX>(p_draw_list, p_framebuffer_Format, p_params, p_from_element, p_to_element);
+		} break;
 	}
 }
 
@@ -2693,7 +2837,11 @@ void RenderForwardMobile::_render_list_template(RenderingDevice::DrawListID p_dr
 			} break;
 			case PASS_MODE_MOTION_VECTORS: {
 				pipeline_key.version = SceneShaderForwardMobile::SHADER_VERSION_MOTION_VECTORS_MULTIVIEW;
-			}
+			} break;
+			case PASS_MODE_DEPTH_NORMAL_ROUGHNESS_SSFX: {
+				ERR_FAIL_COND_MSG(p_params->view_count > 1, "Multiview not supported for the SSAO/SSR prepass");
+				pipeline_key.version = SceneShaderForwardMobile::SHADER_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS;
+			} break;
 		}
 
 		pipeline_key.framebuffer_format_id = framebuffer_format;
@@ -3694,6 +3842,79 @@ void RenderForwardMobile::_update_shader_quality_settings() {
 	base_uniforms_changed(); //also need this
 }
 
+RendererRD::SSEffects *RenderForwardMobile::_get_ss_effects() {
+	if (ss_effects == nullptr) {
+		// Created on first use, as it compiles a fair number of compute shaders.
+		ss_effects = memnew(RendererRD::SSEffects);
+		// Mobile always traces SSR at half size, which keeps the shader side simple and cheap.
+		ss_effects->ssr_set_half_size(true);
+		if (ssao_quality_cache.valid) {
+			ss_effects->ssao_set_quality(ssao_quality_cache.quality, ssao_quality_cache.half_size, ssao_quality_cache.adaptive_target, ssao_quality_cache.blur_passes, ssao_quality_cache.fadeout_from, ssao_quality_cache.fadeout_to);
+		}
+	}
+	return ss_effects;
+}
+
+void RenderForwardMobile::environment_set_ssao_quality(RSE::EnvironmentSSAOQuality p_quality, bool p_half_size, float p_adaptive_target, int p_blur_passes, float p_fadeout_from, float p_fadeout_to) {
+	ssao_quality_cache.valid = true;
+	ssao_quality_cache.quality = p_quality;
+	ssao_quality_cache.half_size = p_half_size;
+	ssao_quality_cache.adaptive_target = p_adaptive_target;
+	ssao_quality_cache.blur_passes = p_blur_passes;
+	ssao_quality_cache.fadeout_from = p_fadeout_from;
+	ssao_quality_cache.fadeout_to = p_fadeout_to;
+
+	if (ss_effects) {
+		ss_effects->ssao_set_quality(p_quality, p_half_size, p_adaptive_target, p_blur_passes, p_fadeout_from, p_fadeout_to);
+	}
+}
+
+void RenderForwardMobile::_process_ssao(Ref<RenderSceneBuffersRD> p_render_buffers, RID p_environment, RID p_normal_buffer, const Projection &p_projection) {
+	ERR_FAIL_NULL(ss_effects);
+	ERR_FAIL_COND(p_render_buffers.is_null());
+	ERR_FAIL_COND(p_environment.is_null());
+
+	Ref<RenderBufferDataForwardMobile> rb_data = p_render_buffers->get_custom_data(RB_SCOPE_MOBILE);
+	ERR_FAIL_COND(rb_data.is_null());
+
+	RENDER_TIMESTAMP("Process SSAO");
+
+	RendererRD::SSEffects::SSAOSettings settings;
+	settings.radius = environment_get_ssao_radius(p_environment);
+	settings.intensity = environment_get_ssao_intensity(p_environment);
+	settings.power = environment_get_ssao_power(p_environment);
+	settings.detail = environment_get_ssao_detail(p_environment);
+	settings.horizon = environment_get_ssao_horizon(p_environment);
+	settings.sharpness = environment_get_ssao_sharpness(p_environment);
+	settings.full_screen_size = p_render_buffers->get_internal_size();
+
+	ss_effects->ssao_allocate_buffers(p_render_buffers, rb_data->ss_effects_data.ssao, settings);
+	ss_effects->generate_ssao(p_render_buffers, rb_data->ss_effects_data.ssao, 0, p_normal_buffer, p_projection, settings);
+}
+
+void RenderForwardMobile::_process_ssr(Ref<RenderSceneBuffersRD> p_render_buffers, RID p_environment, RID p_normal_buffer, const Projection &p_projection, const Transform3D &p_transform) {
+	ERR_FAIL_NULL(ss_effects);
+	ERR_FAIL_COND(p_render_buffers.is_null());
+
+	Ref<RenderBufferDataForwardMobile> rb_data = p_render_buffers->get_custom_data(RB_SCOPE_MOBILE);
+	ERR_FAIL_COND(rb_data.is_null());
+
+	RENDER_TIMESTAMP("Process SSR");
+
+	ss_effects->ssr_allocate_buffers(p_render_buffers, rb_data->ss_effects_data.ssr, p_render_buffers->get_base_data_format());
+
+	Projection correction;
+	correction.set_depth_correction(true);
+	Projection projection = correction * p_projection;
+	Projection reprojection = rb_data->ss_effects_data.ssr_last_frame_projection * Projection(rb_data->ss_effects_data.ssr_last_frame_transform.affine_inverse()) * Projection(p_transform) * projection.inverse();
+
+	rb_data->ss_effects_data.ssr_last_frame_projection = projection;
+	rb_data->ss_effects_data.ssr_last_frame_transform = p_transform;
+
+	const Vector3 eye_offset;
+	ss_effects->screen_space_reflection(p_render_buffers, rb_data->ss_effects_data.ssr, &p_normal_buffer, environment_get_ssr_max_steps(p_environment), environment_get_ssr_fade_in(p_environment), environment_get_ssr_fade_out(p_environment), environment_get_ssr_depth_tolerance(p_environment), &p_projection, &reprojection, &eye_offset, *copy_effects);
+}
+
 RenderForwardMobile::RenderForwardMobile() {
 	singleton = this;
 
@@ -3768,6 +3989,11 @@ RenderForwardMobile::RenderForwardMobile() {
 }
 
 RenderForwardMobile::~RenderForwardMobile() {
+	if (ss_effects) {
+		memdelete(ss_effects);
+		ss_effects = nullptr;
+	}
+
 	RSG::light_storage->directional_shadow_atlas_set_size(0);
 
 	if (ltc.lut1_texture.is_valid()) {

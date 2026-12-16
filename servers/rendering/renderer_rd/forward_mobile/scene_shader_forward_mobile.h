@@ -49,6 +49,7 @@ public:
 		SHADER_VERSION_SHADOW_PASS,
 		SHADER_VERSION_SHADOW_PASS_DP,
 		SHADER_VERSION_DEPTH_PASS_WITH_MATERIAL,
+		SHADER_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS,
 
 		SHADER_VERSION_COLOR_PASS_MULTIVIEW,
 		SHADER_VERSION_LIGHTMAP_COLOR_PASS_MULTIVIEW,
@@ -142,6 +143,8 @@ public:
 				uint32_t material_feedback : 1;
 				uint32_t use_volumetric_fog : 1;
 				uint32_t use_atmosphere : 1;
+				uint32_t use_ssao : 1;
+				uint32_t use_ssr : 1;
 			};
 		};
 	};

@@ -242,6 +242,9 @@ void RenderSceneDataRD::update_ubo(RID p_uniform_buffer, RSE::ViewportDebugDraw 
 		const float volumetric_fog_detail_spread = render_scene_render->environment_get_volumetric_fog_detail_spread(p_env);
 		ubo.volumetric_fog_detail_spread = volumetric_fog_detail_spread > 0.0 ? 1.0 / volumetric_fog_detail_spread : 1.0; // Reverse lookup.
 
+		ubo.ssao_light_affect = render_scene_render->environment_get_ssao_direct_light_affect(p_env);
+		ubo.ssao_ao_affect = render_scene_render->environment_get_ssao_ao_channel_affect(p_env);
+
 		// Atmosphere. The base coefficients are the Earth values per kilometer.
 		const float atmosphere_density = render_scene_render->environment_get_atmosphere_density(p_env);
 		const Color rayleigh_color = render_scene_render->environment_get_atmosphere_rayleigh_color(p_env);

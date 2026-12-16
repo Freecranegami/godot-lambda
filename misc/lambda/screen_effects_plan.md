@@ -71,3 +71,18 @@ Recommendation: 1 then 2 now, and decide on 3 after measuring.
 - No GPU in the build environment, so every step is verified only by CI compile and by the user testing on a device. Keep each step small and behind its Environment/quality toggle.
 - Mobile tile-GPU bandwidth, and the extra prepass, could erase the performance win: measure before enabling by default.
 - XR/multiview is not handled by the Compatibility effects.
+
+## Mobile renderer: SSAO and SSR (implemented)
+
+Both effects are opt-in through the Environment (`ssao_enabled`, `ssr_enabled`) and cost nothing when off.
+
+- When either is on, Mobile renders an extra opaque prepass (`PASS_MODE_DEPTH_NORMAL_ROUGHNESS_SSFX`, shader version
+  `SHADER_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS`) into the regular depth texture plus an RGBA8 view-space
+  normal + roughness target (same encoding the shared `SSEffects` code reads, minus the best-fit normal packing).
+- The existing `RendererRD::SSEffects` compute passes then produce the AO and SSR textures. `SSEffects` is created on first use.
+- The scene shader samples them behind spec constants (`use_ssao`, `use_ssr`, bits 4 and 5 of `packed_2`) at set 1 bindings 27 and 28.
+  AO strength comes from two floats in the shared `SceneData` UBO.
+- SSR is traced against the previous frame, copied after the main pass, always at half resolution. SSR turns off the subpass
+  tonemap path because it needs the final color in the internal texture.
+- Not supported: multiview/XR, reflection probes, SSIL, contact shadows, SSR roughness fade above 0.7.
+- Cost: one extra depth/normal pass over opaque geometry, which is the price of screen-space effects on a tile GPU.
