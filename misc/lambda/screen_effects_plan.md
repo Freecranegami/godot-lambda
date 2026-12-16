@@ -84,5 +84,15 @@ Both effects are opt-in through the Environment (`ssao_enabled`, `ssr_enabled`) 
   AO strength comes from two floats in the shared `SceneData` UBO.
 - SSR is traced against the previous frame, copied after the main pass, always at half resolution. SSR turns off the subpass
   tonemap path because it needs the final color in the internal texture.
-- Not supported: multiview/XR, reflection probes, SSIL, contact shadows, SSR roughness fade above 0.7.
+- Not supported: multiview/XR, reflection probes, SSIL.
 - Cost: one extra depth/normal pass over opaque geometry, which is the price of screen-space effects on a tile GPU.
+
+## Mobile renderer: contact shadows (implemented)
+
+Directional-light screen-space contact shadows (the existing Forward+ `SSEffects` pass) now run in Mobile when
+`rendering/lights_and_shadows/contact_shadow/enabled` is on and a shadowed directional light allows them. They reuse the
+SSAO/SSR depth prepass, which therefore also runs when only contact shadows are on. The result is a texture array
+(one layer per light, set 1 binding 29), applied in the scene shader behind spec constant bit 6 (`use_sscs`) with
+`shadow = min(shadow, contact)`. Positional lights, multiview and reflection probes are not covered.
+
+Next shadow work, not done: cached or staggered far cascades, which is where the real shadow-time saving on phones is.

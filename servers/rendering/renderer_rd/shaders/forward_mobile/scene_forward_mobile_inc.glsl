@@ -249,6 +249,10 @@ bool sc_use_ssr() {
 	return ((sc_packed_2() >> 5) & 1U) != 0;
 }
 
+bool sc_use_sscs() {
+	return ((sc_packed_2() >> 6) & 1U) != 0;
+}
+
 layout(constant_id = 3) const bool sc_emulate_point_size = false;
 
 #ifdef POINT_SIZE_USED
@@ -459,6 +463,9 @@ layout(set = 1, binding = 26) uniform texture3D volumetric_fog_texture;
 // Screen-space ambient occlusion and reflections, computed from the depth + normal prepass. Default textures are bound if unused.
 layout(set = 1, binding = 27) uniform texture2D ao_buffer;
 layout(set = 1, binding = 28) uniform texture2D ssr_buffer;
+
+// Screen-space contact shadows for directional lights, one layer per light.
+layout(set = 1, binding = 29) uniform texture2DArray sscs_buffer;
 
 /* Set 2 Skeleton & Instancing (can change per item) */
 

@@ -187,6 +187,7 @@ void RenderForwardMobile::RenderBufferDataForwardMobile::free_data() {
 		render_buffers->clear_context(RB_SCOPE_SSAO);
 		render_buffers->clear_context(RB_SCOPE_SSR);
 		render_buffers->clear_context(RB_SCOPE_SSLF);
+		render_buffers->clear_context(RB_SCOPE_SSCS);
 	}
 }
 
@@ -841,6 +842,21 @@ RID RenderForwardMobile::_setup_render_pass_uniform_set(RenderListType p_render_
 		u.append_id(ssr_texture);
 		uniforms.push_back(u);
 	}
+	{
+		// Contact shadows (falls back to black, never sampled unless active).
+		RD::Uniform u;
+		u.binding = 29;
+		u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+		RID sscs_texture;
+		if (rb_data.is_valid() && rb_data->ss_effects_data.sscs_active && rb->has_texture(RB_SCOPE_SSCS, RB_SSCS)) {
+			sscs_texture = rb->get_texture(RB_SCOPE_SSCS, RB_SSCS);
+		}
+		if (sscs_texture.is_null()) {
+			sscs_texture = texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_2D_ARRAY_BLACK);
+		}
+		u.append_id(sscs_texture);
+		uniforms.push_back(u);
+	}
 
 	return UniformSetCacheRD::get_singleton()->get_cache_vec(scene_shader.get_default_shader_rd(is_multiview), RENDER_PASS_UNIFORM_SET, uniforms);
 }
@@ -957,6 +973,7 @@ void RenderForwardMobile::_pre_opaque_render(RenderDataRD *p_render_data) {
 	p_render_data->cube_shadows.clear();
 	p_render_data->shadows.clear();
 	p_render_data->directional_shadows.clear();
+	p_render_data->contact_shadows.clear();
 
 	float lod_distance_multiplier = p_render_data->scene_data->cam_projection.get_lod_multiplier();
 	{
@@ -966,6 +983,11 @@ void RenderForwardMobile::_pre_opaque_render(RenderDataRD *p_render_data) {
 
 			if (light_storage->light_get_type(base) == RSE::LIGHT_DIRECTIONAL) {
 				p_render_data->directional_shadows.push_back(i);
+
+				// Contact shadows only need one pass per light.
+				if (p_render_data->render_shadows[i].pass == 0 && light_storage->light_get_allow_contact_shadows(base)) {
+					p_render_data->contact_shadows.push_back(i);
+				}
 			} else if (light_storage->light_get_type(base) == RSE::LIGHT_OMNI && light_storage->light_omni_get_shadow_mode(base) == RSE::LIGHT_OMNI_SHADOW_CUBE) {
 				p_render_data->cube_shadows.push_back(i);
 			} else {
@@ -1092,6 +1114,10 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	// Both are opt-in through the environment. Multiview and reflection probes are not supported.
 	bool using_ssao = false;
 	bool using_ssr = false;
+	bool using_sscs = false;
+	if (rb_data.is_valid() && !is_multiview && !is_reflection_probe && get_debug_draw_mode() != RSE::VIEWPORT_DEBUG_DRAW_UNSHADED) {
+		using_sscs = bool(GLOBAL_GET_CACHED(bool, "rendering/lights_and_shadows/contact_shadow/enabled")) && p_render_data->contact_shadows.size() > 0;
+	}
 	if (rb_data.is_valid() && !is_multiview && !is_reflection_probe && is_environment(p_render_data->environment) && get_debug_draw_mode() != RSE::VIEWPORT_DEBUG_DRAW_UNSHADED) {
 		using_ssao = environment_get_ssao_enabled(p_render_data->environment);
 		using_ssr = environment_get_ssr_enabled(p_render_data->environment);
@@ -1103,6 +1129,7 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	if (rb_data.is_valid()) {
 		rb_data->ss_effects_data.ssao_active = false;
 		rb_data->ss_effects_data.ssr_active = false;
+		rb_data->ss_effects_data.sscs_active = false;
 	}
 
 	if (use_msaa && _compositor_effects_has_flag(p_render_data, RSE::COMPOSITOR_EFFECT_FLAG_ACCESS_RESOLVED_DEPTH, RSE::COMPOSITOR_EFFECT_CALLBACK_TYPE_ANY)) {
@@ -1405,7 +1432,7 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	}
 
 	bool ssr_ready = false;
-	if ((using_ssao || using_ssr) && render_list[RENDER_LIST_OPAQUE].elements.size() > 0) {
+	if ((using_ssao || using_ssr || using_sscs) && render_list[RENDER_LIST_OPAQUE].elements.size() > 0) {
 		RendererRD::SSEffects *sse = _get_ss_effects();
 		rb_data->ensure_normal_roughness_texture();
 		RID normal_roughness_fb = rb_data->get_normal_roughness_fb();
@@ -1438,6 +1465,10 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 				_process_ssao(rb, p_render_data->environment, normal_roughness, projection);
 				rb_data->ss_effects_data.ssao_active = true;
 			}
+			if (using_sscs) {
+				_process_sscs(rb, projection, p_render_data->scene_data->cam_transform, p_render_data->contact_shadows, p_render_data->render_shadows, p_render_data->scene_data->taa_frame_count);
+				rb_data->ss_effects_data.sscs_active = true;
+			}
 			if (using_ssr) {
 				_process_ssr(rb, p_render_data->environment, normal_roughness, projection, p_render_data->scene_data->cam_transform);
 				rb_data->ss_effects_data.ssr_active = true;
@@ -1447,6 +1478,7 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	}
 	base_specialization.use_ssao = rb_data.is_valid() && rb_data->ss_effects_data.ssao_active;
 	base_specialization.use_ssr = rb_data.is_valid() && rb_data->ss_effects_data.ssr_active;
+	base_specialization.use_sscs = rb_data.is_valid() && rb_data->ss_effects_data.sscs_active;
 
 	{
 		RDD::BreadcrumbMarker breadcrumb;
@@ -3890,6 +3922,38 @@ void RenderForwardMobile::_process_ssao(Ref<RenderSceneBuffersRD> p_render_buffe
 
 	ss_effects->ssao_allocate_buffers(p_render_buffers, rb_data->ss_effects_data.ssao, settings);
 	ss_effects->generate_ssao(p_render_buffers, rb_data->ss_effects_data.ssao, 0, p_normal_buffer, p_projection, settings);
+}
+
+void RenderForwardMobile::_process_sscs(Ref<RenderSceneBuffersRD> p_render_buffers, const Projection &p_projection, const Transform3D &p_transform, const LocalVector<int> &p_contact_shadows, const RenderShadowData *p_render_shadows, float p_taa_frame_count) {
+	ERR_FAIL_NULL(ss_effects);
+	ERR_FAIL_COND(p_render_buffers.is_null());
+
+	Ref<RenderBufferDataForwardMobile> rb_data = p_render_buffers->get_custom_data(RB_SCOPE_MOBILE);
+	ERR_FAIL_COND(rb_data.is_null());
+
+	RENDER_TIMESTAMP("Process SSCS");
+
+	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
+
+	RendererRD::SSEffects::SSCSSettings settings;
+	settings.quality = RSE::ScreenSpaceContactShadowsLength(GLOBAL_GET_CACHED(int, "rendering/lights_and_shadows/contact_shadow/shadow_length"));
+	settings.surface_thickness = GLOBAL_GET_CACHED(float, "rendering/lights_and_shadows/contact_shadow/surface_thickness");
+
+	Transform3D inverse_transform = p_transform.affine_inverse();
+
+	ss_effects->sscs_allocate_buffers(p_render_buffers, rb_data->ss_effects_data.sscs, p_contact_shadows.size());
+
+	for (uint32_t i = 0; i < p_contact_shadows.size(); i++) {
+		RID light_instance = p_render_shadows[p_contact_shadows[i]].light;
+		RID base = light_storage->light_instance_get_base_light(light_instance);
+
+		Transform3D light_transform = light_storage->light_instance_get_base_transform(light_instance);
+		Vector3 light_direction = inverse_transform.basis.xform(light_transform.basis.xform(Vector3(0, 0, 1))).normalized();
+
+		float blur = light_storage->light_get_param(base, RSE::LIGHT_PARAM_CONTACT_SHADOW_BLUR);
+
+		ss_effects->screen_space_contact_shadows(p_render_buffers, rb_data->ss_effects_data.sscs, settings, &p_projection, light_direction, i, blur, p_taa_frame_count);
+	}
 }
 
 void RenderForwardMobile::_process_ssr(Ref<RenderSceneBuffersRD> p_render_buffers, RID p_environment, RID p_normal_buffer, const Projection &p_projection, const Transform3D &p_transform) {

@@ -2274,6 +2274,11 @@ void main() {
 					direct_specular_light *= mix(half(1.0), shadow, half(specular_light_interp.a));
 #endif
 #undef BIAS_FUNC
+
+					if (sc_use_sscs() && directional_lights.data[i].sscs_index != 0xFFFFFFFFu) {
+						half sscs_shadow = half(textureLod(sampler2DArray(sscs_buffer, SAMPLER_LINEAR_CLAMP), vec3(screen_uv, float(directional_lights.data[i].sscs_index)), 0.0).r);
+						shadow = min(shadow, sscs_shadow);
+					}
 				}
 
 				shadows[i] = shadow;

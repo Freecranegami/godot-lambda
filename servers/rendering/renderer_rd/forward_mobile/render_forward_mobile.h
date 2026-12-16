@@ -103,10 +103,12 @@ private:
 
 			RendererRD::SSEffects::SSAORenderBuffers ssao;
 			RendererRD::SSEffects::SSRRenderBuffers ssr;
+			RendererRD::SSEffects::SSCSRenderBuffers sscs;
 
 			// Set every frame, tells the scene shader whether the results are valid for this frame.
 			bool ssao_active = false;
 			bool ssr_active = false;
+			bool sscs_active = false;
 		} ss_effects_data;
 
 		void ensure_normal_roughness_texture();
@@ -476,6 +478,7 @@ protected:
 
 	RendererRD::SSEffects *_get_ss_effects();
 	void _process_ssao(Ref<RenderSceneBuffersRD> p_render_buffers, RID p_environment, RID p_normal_buffer, const Projection &p_projection);
+	void _process_sscs(Ref<RenderSceneBuffersRD> p_render_buffers, const Projection &p_projection, const Transform3D &p_transform, const LocalVector<int> &p_contact_shadows, const RenderShadowData *p_render_shadows, float p_taa_frame_count);
 	void _process_ssr(Ref<RenderSceneBuffersRD> p_render_buffers, RID p_environment, RID p_normal_buffer, const Projection &p_projection, const Transform3D &p_transform);
 
 	virtual void environment_set_ssao_quality(RSE::EnvironmentSSAOQuality p_quality, bool p_half_size, float p_adaptive_target, int p_blur_passes, float p_fadeout_from, float p_fadeout_to) override;

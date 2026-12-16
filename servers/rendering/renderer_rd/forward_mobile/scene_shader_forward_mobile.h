@@ -145,6 +145,7 @@ public:
 				uint32_t use_atmosphere : 1;
 				uint32_t use_ssao : 1;
 				uint32_t use_ssr : 1;
+				uint32_t use_sscs : 1;
 			};
 		};
 	};
