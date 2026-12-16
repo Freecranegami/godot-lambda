@@ -981,8 +981,6 @@ void RenderForwardMobile::_pre_opaque_render(RenderDataRD *p_render_data) {
 	// Caching far directional cascades is only done for the main view; reflection probes break the chain.
 	const bool cache_far_cascades = p_render_data->render_buffers.is_valid() && !p_render_data->reflection_probe.is_valid() && GLOBAL_GET_CACHED(bool, "rendering/lights_and_shadows/directional_shadow/cache_far_cascades");
 	const uint64_t cache_writer = cache_far_cascades ? uint64_t(uintptr_t(p_render_data->render_buffers.ptr())) : 0;
-	const uint64_t cache_refresh_frames = MAX(1, int(GLOBAL_GET_CACHED(int, "rendering/lights_and_shadows/directional_shadow/cache_refresh_frames")));
-	const uint64_t current_frame = Engine::get_singleton()->get_frames_drawn();
 
 	{
 		for (int i = 0; i < p_render_data->render_shadow_count; i++) {
@@ -1059,7 +1057,11 @@ void RenderForwardMobile::_pre_opaque_render(RenderDataRD *p_render_data) {
 					const Rect2 rect = light_storage->light_instance_get_directional_rect(shadow_data.light);
 					const RID framebuffer = light_storage->direction_shadow_get_fb();
 
-					if (entry.valid && entry.writer == cache_writer && directional_shadow_last_writer == cache_writer && entry.framebuffer == framebuffer && entry.rect == rect && entry.projection == projection && entry.transform == transform && current_frame - entry.frame < cache_refresh_frames) {
+					uint64_t casters = 0;
+					if (!_hash_shadow_casters(shadow_data.instances, casters)) {
+						// Something animated (skeleton, multimesh, particles, time based vertex shader): always redraw.
+						entry.valid = false;
+					} else if (entry.valid && entry.writer == cache_writer && directional_shadow_last_writer == cache_writer && entry.framebuffer == framebuffer && entry.rect == rect && entry.projection == projection && entry.transform == transform && entry.casters == casters) {
 						skip_pass = true;
 					} else {
 						entry.valid = true;
@@ -1068,7 +1070,7 @@ void RenderForwardMobile::_pre_opaque_render(RenderDataRD *p_render_data) {
 						entry.transform = transform;
 						entry.rect = rect;
 						entry.framebuffer = framebuffer;
-						entry.frame = current_frame;
+						entry.casters = casters;
 					}
 				}
 			}
@@ -3082,6 +3084,30 @@ void RenderForwardMobile::_render_list_template(RenderingDevice::DrawListID p_dr
 	}
 }
 
+// Builds a signature of everything that can change what a shadow caster list draws.
+// Returns false when the list contains geometry whose shape changes without any notification.
+bool RenderForwardMobile::_hash_shadow_casters(const PagedArray<RenderGeometryInstance *> &p_instances, uint64_t &r_hash) const {
+	uint32_t h1 = hash_murmur3_one_64(geometry_change_serial);
+	uint32_t h2 = hash_murmur3_one_32(uint32_t(p_instances.size()));
+	for (uint32_t i = 0; i < p_instances.size(); i++) {
+		const GeometryInstanceForwardMobile *gi = static_cast<const GeometryInstanceForwardMobile *>(p_instances[i]);
+		const GeometryInstanceForwardMobile::Data *d = gi->data;
+		if (d->skeleton.is_valid() || gi->mesh_instance.is_valid() || gi->shader_uniforms_offset >= 0 || d->base_type == RSE::INSTANCE_MULTIMESH || d->base_type == RSE::INSTANCE_PARTICLES || gi->dirty_list_element.in_list()) {
+			return false;
+		}
+		for (const GeometryInstanceSurfaceDataCache *surf = gi->surface_caches; surf; surf = surf->next) {
+			if ((surf->shader_shadow && surf->shader_shadow->is_animated()) || (surf->shader && surf->shader->is_animated())) {
+				return false;
+			}
+		}
+		h1 = hash_murmur3_one_64(uint64_t(uintptr_t(gi)), h1);
+		h2 = hash_murmur3_buffer(&gi->transform, sizeof(Transform3D), h2);
+		h2 = hash_murmur3_one_32(gi->layer_mask, h2);
+	}
+	r_hash = (uint64_t(h1) << 32) | h2;
+	return true;
+}
+
 /* Geometry instance */
 
 RenderGeometryInstance *RenderForwardMobile::geometry_instance_create(RID p_base) {
@@ -3220,6 +3246,7 @@ void RenderForwardMobile::GeometryInstanceForwardMobile::set_softshadow_projecto
 }
 
 void RenderForwardMobile::GeometryInstanceForwardMobile::_mark_dirty() {
+	RenderForwardMobile::get_singleton()->geometry_change_serial++;
 	if (dirty_list_element.in_list()) {
 		return;
 	}

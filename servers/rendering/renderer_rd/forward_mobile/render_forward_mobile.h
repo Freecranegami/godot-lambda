@@ -465,7 +465,7 @@ protected:
 
 	/* Directional shadow cascade cache */
 
-	// Far cascades are only redrawn when their light-space matrices change or a refresh interval passes.
+	// Far cascades are only redrawn when their light-space matrices or their casters change.
 	// The atlas contents are kept between frames, so this is only valid while one render path keeps writing to it.
 	struct DirectionalCascadeCache {
 		bool valid = false;
@@ -473,7 +473,7 @@ protected:
 		Transform3D transform;
 		Rect2 rect;
 		RID framebuffer;
-		uint64_t frame = 0;
+		uint64_t casters = 0; // Hash of the casters list, their transforms and the global change serial.
 		uint64_t writer = 0;
 	};
 
@@ -483,6 +483,9 @@ protected:
 
 	HashMap<RID, DirectionalShadowCache> directional_shadow_cache;
 	uint64_t directional_shadow_last_writer = 0;
+	uint64_t geometry_change_serial = 1; // Bumped whenever any geometry instance is marked dirty (mesh, material, skeleton link, ...).
+
+	bool _hash_shadow_casters(const PagedArray<RenderGeometryInstance *> &p_instances, uint64_t &r_hash) const;
 
 	/* Screen-space effects (SSAO, SSR) */
 

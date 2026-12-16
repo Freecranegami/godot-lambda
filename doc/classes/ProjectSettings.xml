@@ -3191,11 +3191,8 @@
 			Use 16 bits for the directional shadow depth map. Enabling this results in shadows having less precision and may result in shadow acne, but can lead to performance improvements on some devices.
 		</member>
 		<member name="rendering/lights_and_shadows/directional_shadow/cache_far_cascades" type="bool" setter="" getter="" default="false">
-			If [code]true[/code], the Mobile renderer does not redraw the far [DirectionalLight3D] shadow cascades every frame. The nearest cascades are always redrawn; the far ones (the last two of 4 splits, or the last of 2 splits) are reused while the cascade's position is unchanged, and refreshed at least every [member rendering/lights_and_shadows/directional_shadow/cache_refresh_frames] frames. With a still or slowly moving camera this removes most of the far shadow rendering cost.
-			[b]Note:[/b] Moving objects in the far cascades can show a shadow that lags by up to the refresh interval. Only used by the Mobile renderer, and only when a single viewport renders directional shadows.
-		</member>
-		<member name="rendering/lights_and_shadows/directional_shadow/cache_refresh_frames" type="int" setter="" getter="" default="4">
-			Maximum number of frames a cached far directional shadow cascade is reused before it is redrawn. See [member rendering/lights_and_shadows/directional_shadow/cache_far_cascades].
+			If [code]true[/code], the Mobile renderer does not redraw the far [DirectionalLight3D] shadow cascades (the last two of 4 splits, the last of 2 splits) when nothing in them has changed: same cascade position, same casters at the same transforms, no mesh or material changes. The result is identical to redrawing every frame. A cascade containing skeletons, [MultiMesh], particles or time-animated vertex shaders is always redrawn.
+			Only used by the Mobile renderer, and only when a single viewport renders directional shadows.
 		</member>
 		<member name="rendering/lights_and_shadows/directional_shadow/size" type="int" setter="" getter="" default="4096">
 			The directional shadow's size in pixels. Higher values will result in sharper shadows, at the cost of performance. The value is rounded up to the nearest power of 2.

@@ -99,11 +99,13 @@ Next shadow work, not done: cached or staggered far cascades, which is where the
 
 ## Mobile renderer: far directional cascade cache (implemented, opt-in)
 
-Setting `rendering/lights_and_shadows/directional_shadow/cache_far_cascades` (default off) with
-`cache_refresh_frames` (default 4). Cascades are already snapped to texel steps in the cull code, so
-their matrices change only in discrete steps. With the cache on, the far cascades (last two of 4
-splits, last of 2) are not redrawn while their projection, transform, atlas rect and atlas
-framebuffer are unchanged and the last writer of the atlas was the same viewport. The whole-atlas
-clear is replaced by per-region clears of the redrawn cascades. Cascade 0 always draws.
-Limitation: moving casters in far cascades can lag by up to the refresh interval. CPU caster culling
-per cascade still runs. Not compiled locally; verify in CI.
+Setting `rendering/lights_and_shadows/directional_shadow/cache_far_cascades` (default off). Cascades are
+snapped to texel steps in the cull code, so their matrices change only in discrete steps. With the
+cache on, the far cascades (last two of 4 splits, last of 2) are not redrawn when everything that
+affects them is identical: projection, transform, atlas rect, atlas framebuffer, last writer of the
+atlas, and a hash of the caster list (pointers, transforms, layer masks) combined with a global
+serial bumped by every geometry `_mark_dirty` (mesh, material, dependency changes). Output is
+identical to redrawing, no staleness. Cascades with skeletons, mesh instances (blend shapes),
+multimesh, particles, instance shader uniforms or `is_animated()` shaders always redraw. The
+whole-atlas clear is replaced by per-region clears of redrawn cascades. Cascade 0 always draws.
+Not compiled locally; verify in CI.
