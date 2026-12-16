@@ -8546,6 +8546,38 @@ void EditorNode::_update_portrait_mode() {
 	_update_portrait_chrome();
 }
 
+void EditorNode::_update_portrait_renderer_menu(bool p_show) {
+	if (!main_menu_button || !renderer) {
+		return;
+	}
+	PopupMenu *main_popup = main_menu_button->get_popup();
+	// Drop the old entry, the renderer list can change.
+	for (int i = 0; i < main_popup->get_item_count(); i++) {
+		if (portrait_renderer_menu && main_popup->get_item_submenu_node(i) == portrait_renderer_menu) {
+			main_popup->remove_item(i);
+			break;
+		}
+	}
+	if (!p_show) {
+		return;
+	}
+	if (!portrait_renderer_menu) {
+		portrait_renderer_menu = memnew(PopupMenu);
+		portrait_renderer_menu->set_name("Renderer");
+		portrait_renderer_menu->connect(SceneStringName(id_pressed), callable_mp(this, &EditorNode::_portrait_renderer_menu_selected));
+	}
+	portrait_renderer_menu->clear();
+	for (int i = 0; i < renderer->get_item_count(); i++) {
+		portrait_renderer_menu->add_radio_check_item(renderer->get_item_text(i), i);
+		portrait_renderer_menu->set_item_checked(i, i == renderer->get_selected());
+	}
+	main_popup->add_submenu_node_item(TTR("Renderer"), portrait_renderer_menu);
+}
+
+void EditorNode::_portrait_renderer_menu_selected(int p_id) {
+	_renderer_selected(p_id);
+}
+
 // In portrait the top bar cannot hold the menu, the 2D/3D/Script tabs, the run buttons and the
 // renderer selector. The main screen tabs move into the bottom bar next to the dock buttons,
 // where they are in thumb reach, and the rarely used top bar items are hidden.
@@ -8562,9 +8594,12 @@ void EditorNode::_update_portrait_chrome() {
 			tabs->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 			tabs->set_custom_minimum_size(Size2(0, 52 * EDSCALE));
 		}
+		// The renderer selector lives in the main menu while the top bar is hidden.
+		_update_portrait_renderer_menu(true);
 		right_menu_hb->hide();
 		project_title->hide();
 	} else {
+		_update_portrait_renderer_menu(false);
 		if (tabs->get_parent() != title_bar) {
 			tabs->reparent(title_bar, false);
 			title_bar->move_child(tabs, left_spacer->get_index());

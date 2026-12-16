@@ -3,12 +3,14 @@
 Goal: an editor that feels built for a phone first. Dark, high contrast, rounded, one bright accent.
 
 ## Done
-- **Lambda color preset** (default for new installs): near-black surfaces, strongly separated panels, mint accent, corner radius 10.
+- **Lambda color preset** (default for new installs): near-black surfaces, strongly separated panels, green accent (#37FF6C), corner radius 10.
 - **Portrait layout** stacks docks above and below the main screen as full-width rows, instead of squeezing every dock into a narrow column.
 - Real fullscreen on Android again.
 - Popups that are taller than the screen (Preview Sun/Environment) now clamp and scroll.
 
 - **Portrait bottom navigation bar**: the 2D/3D/Script/Game/AssetLib tabs move from the top bar into the bottom bar, next to two icon-only dock buttons (Scene and files, Inspector). The top bar keeps the menu and run controls. The renderer picker, update spinner and project title are hidden in portrait. Targets are at least 52 dp.
+
+- **Portrait renderer picker** is a Renderer submenu in the main menu. Touch layouts use at least 48 dp inspector rows.
 
 ## Next (in order)
 1. **Bottom navigation bar**: add Output as a third dock button and show a badge for new errors.

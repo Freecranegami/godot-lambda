@@ -2343,7 +2343,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 
 		// Vertical separation between inspector properties.
 		p_theme->set_type_variation("EditorPropertyContainer", "VBoxContainer");
-		p_theme->set_constant("separation", "EditorPropertyContainer", EDSCALE_RND(p_config.base_margin * 0.5));
+		p_theme->set_constant("separation", "EditorPropertyContainer", EDSCALE_RND(p_config.base_margin * 0.5) + p_config.touch_margin / 2);
 
 		// EditorProperty.
 
@@ -2555,6 +2555,10 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 		Ref<Font> font = p_theme->get_font(SceneStringName(font), SNAME("LineEdit"));
 		int font_size = p_theme->get_font_size(SceneStringName(font_size), SNAME("LineEdit"));
 		p_config.inspector_property_height = inspector_button_style->get_minimum_size().height + font->get_height(font_size);
+		if (p_config.enable_touch_optimizations) {
+			// Finger-sized inspector rows: at least 48 dp tall.
+			p_config.inspector_property_height = MAX(p_config.inspector_property_height, int(48 * EDSCALE));
+		}
 		p_theme->set_constant("inspector_property_height", EditorStringName(Editor), p_config.inspector_property_height);
 
 		// EditorInspectorFlatButton.

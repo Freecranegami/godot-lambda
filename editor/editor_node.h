@@ -309,6 +309,9 @@ private:
 	void _screen_orientation_changed(int p_new_orientation);
 	void _update_portrait_mode();
 	void _update_portrait_chrome();
+	void _update_portrait_renderer_menu(bool p_show);
+	void _portrait_renderer_menu_selected(int p_id);
+	PopupMenu *portrait_renderer_menu = nullptr;
 #endif
 
 	bool portrait_mode = false;

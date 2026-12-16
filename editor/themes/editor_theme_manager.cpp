@@ -353,9 +353,11 @@ EditorThemeManager::ThemeConfiguration EditorThemeManager::_create_theme_config(
 				preset_base_color = Color(0.24, 0.24, 0.24);
 			} else if (config.preset == "Lambda") {
 				// Near-black surfaces with strongly separated panels and one bright accent.
-				preset_accent_color = Color(0.20, 0.85, 0.72);
-				preset_base_color = Color(0.055, 0.063, 0.082);
+				// Green accent #37FF6C on black.
+				preset_accent_color = Color::html("37FF6C");
+				preset_base_color = Color(0.0, 0.0, 0.0);
 				preset_contrast = 0.55;
+				preset_draw_extra_borders = true;
 				preset_icon_saturation = 1.5;
 			} else if (config.preset == "Light") {
 				preset_accent_color = Color(0.18, 0.50, 1.00);
