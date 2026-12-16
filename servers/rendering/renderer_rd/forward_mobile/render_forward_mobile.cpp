@@ -30,6 +30,7 @@
 
 #include "render_forward_mobile.h"
 
+#include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "servers/rendering/renderer_rd/environment/fog.h"
 #include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
@@ -976,6 +977,13 @@ void RenderForwardMobile::_pre_opaque_render(RenderDataRD *p_render_data) {
 	p_render_data->contact_shadows.clear();
 
 	float lod_distance_multiplier = p_render_data->scene_data->cam_projection.get_lod_multiplier();
+
+	// Caching far directional cascades is only done for the main view; reflection probes break the chain.
+	const bool cache_far_cascades = p_render_data->render_buffers.is_valid() && !p_render_data->reflection_probe.is_valid() && GLOBAL_GET_CACHED(bool, "rendering/lights_and_shadows/directional_shadow/cache_far_cascades");
+	const uint64_t cache_writer = cache_far_cascades ? uint64_t(uintptr_t(p_render_data->render_buffers.ptr())) : 0;
+	const uint64_t cache_refresh_frames = MAX(1, int(GLOBAL_GET_CACHED(int, "rendering/lights_and_shadows/directional_shadow/cache_refresh_frames")));
+	const uint64_t current_frame = Engine::get_singleton()->get_frames_drawn();
+
 	{
 		for (int i = 0; i < p_render_data->render_shadow_count; i++) {
 			RID li = p_render_data->render_shadows[i].light;
@@ -1003,8 +1011,11 @@ void RenderForwardMobile::_pre_opaque_render(RenderDataRD *p_render_data) {
 		if (p_render_data->directional_shadows.size()) {
 			//open the pass for directional shadows
 			light_storage->update_directional_shadow_atlas();
-			RD::get_singleton()->draw_list_begin(light_storage->direction_shadow_get_fb(), RD::DRAW_CLEAR_DEPTH, Vector<Color>(), 0.0f);
-			RD::get_singleton()->draw_list_end();
+			if (!cache_far_cascades) {
+				RD::get_singleton()->draw_list_begin(light_storage->direction_shadow_get_fb(), RD::DRAW_CLEAR_DEPTH, Vector<Color>(), 0.0f);
+				RD::get_singleton()->draw_list_end();
+			}
+			// With caching, every redrawn cascade clears its own region instead, so cached cascades keep their contents.
 		}
 	}
 
@@ -1017,8 +1028,58 @@ void RenderForwardMobile::_pre_opaque_render(RenderDataRD *p_render_data) {
 		_render_shadow_begin();
 
 		//render directional shadows
+		if (p_render_data->directional_shadows.size() && directional_shadow_cache.size() > 64) {
+			directional_shadow_cache.clear(); // Drop entries of freed light instances.
+		}
+
 		for (uint32_t i = 0; i < p_render_data->directional_shadows.size(); i++) {
-			_render_shadow_pass(p_render_data->render_shadows[p_render_data->directional_shadows[i]].light, p_render_data->shadow_atlas, p_render_data->render_shadows[p_render_data->directional_shadows[i]].pass, p_render_data->render_shadows[p_render_data->directional_shadows[i]].instances, lod_distance_multiplier, p_render_data->scene_data->screen_mesh_lod_threshold, false, i == p_render_data->directional_shadows.size() - 1, false, p_render_data->render_info, p_render_data->scene_data->cam_transform);
+			const RenderShadowData &shadow_data = p_render_data->render_shadows[p_render_data->directional_shadows[i]];
+
+			bool skip_pass = false;
+			if (cache_far_cascades && shadow_data.pass < 4) {
+				RID base = light_storage->light_instance_get_base_light(shadow_data.light);
+				uint32_t splits = 1;
+				switch (light_storage->light_directional_get_shadow_mode(base)) {
+					case RSE::LIGHT_DIRECTIONAL_SHADOW_PARALLEL_2_SPLITS: {
+						splits = 2;
+					} break;
+					case RSE::LIGHT_DIRECTIONAL_SHADOW_PARALLEL_4_SPLITS: {
+						splits = 4;
+					} break;
+					default: {
+					} break;
+				}
+
+				// Cascade 0 sets up the light's atlas rect each frame, and near cascades change too fast to be worth caching.
+				if (splits > 1 && shadow_data.pass >= splits / 2) {
+					DirectionalCascadeCache &entry = directional_shadow_cache[shadow_data.light].cascades[shadow_data.pass];
+
+					const Projection projection = light_storage->light_instance_get_shadow_camera(shadow_data.light, shadow_data.pass);
+					const Transform3D transform = light_storage->light_instance_get_shadow_transform(shadow_data.light, shadow_data.pass);
+					const Rect2 rect = light_storage->light_instance_get_directional_rect(shadow_data.light);
+					const RID framebuffer = light_storage->direction_shadow_get_fb();
+
+					if (entry.valid && entry.writer == cache_writer && directional_shadow_last_writer == cache_writer && entry.framebuffer == framebuffer && entry.rect == rect && entry.projection == projection && entry.transform == transform && current_frame - entry.frame < cache_refresh_frames) {
+						skip_pass = true;
+					} else {
+						entry.valid = true;
+						entry.writer = cache_writer;
+						entry.projection = projection;
+						entry.transform = transform;
+						entry.rect = rect;
+						entry.framebuffer = framebuffer;
+						entry.frame = current_frame;
+					}
+				}
+			}
+
+			if (!skip_pass) {
+				_render_shadow_pass(shadow_data.light, p_render_data->shadow_atlas, shadow_data.pass, shadow_data.instances, lod_distance_multiplier, p_render_data->scene_data->screen_mesh_lod_threshold, false, i == p_render_data->directional_shadows.size() - 1, cache_far_cascades, p_render_data->render_info, p_render_data->scene_data->cam_transform);
+			}
+		}
+
+		if (p_render_data->directional_shadows.size()) {
+			directional_shadow_last_writer = cache_writer;
 		}
 		//render positional shadows
 		for (uint32_t i = 0; i < p_render_data->shadows.size(); i++) {

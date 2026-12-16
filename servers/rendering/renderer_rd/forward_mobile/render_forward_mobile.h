@@ -30,6 +30,7 @@
 
 #pragma once
 
+#include "core/templates/hash_map.h"
 #include "core/templates/paged_allocator.h"
 #include "servers/rendering/multi_uma_buffer.h"
 #include "servers/rendering/renderer_rd/effects/ss_effects.h"
@@ -461,6 +462,27 @@ protected:
 
 	virtual RID _render_buffers_get_normal_texture(Ref<RenderSceneBuffersRD> p_render_buffers) override;
 	virtual RID _render_buffers_get_velocity_texture(Ref<RenderSceneBuffersRD> p_render_buffers) override;
+
+	/* Directional shadow cascade cache */
+
+	// Far cascades are only redrawn when their light-space matrices change or a refresh interval passes.
+	// The atlas contents are kept between frames, so this is only valid while one render path keeps writing to it.
+	struct DirectionalCascadeCache {
+		bool valid = false;
+		Projection projection;
+		Transform3D transform;
+		Rect2 rect;
+		RID framebuffer;
+		uint64_t frame = 0;
+		uint64_t writer = 0;
+	};
+
+	struct DirectionalShadowCache {
+		DirectionalCascadeCache cascades[4];
+	};
+
+	HashMap<RID, DirectionalShadowCache> directional_shadow_cache;
+	uint64_t directional_shadow_last_writer = 0;
 
 	/* Screen-space effects (SSAO, SSR) */
 
