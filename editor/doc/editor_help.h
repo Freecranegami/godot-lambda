@@ -196,6 +196,11 @@ class EditorHelp : public VBoxContainer {
 	inline static LocalVector<String> _docs_to_remove_by_path;
 
 	static void _wait_for_thread(Thread &p_thread = worker_thread);
+	// Lazy loading: the docs are only built when something first asks for them.
+	inline static bool doc_load_pending = false;
+	inline static bool pending_use_cache = true;
+	inline static bool pending_use_script_cache = true;
+	static void _generate_doc_now(bool p_use_cache, bool p_use_script_cache);
 	static void _load_doc_thread(void *p_udata);
 	static void _gen_doc_thread(void *p_udata);
 	static void _gen_extensions_docs();

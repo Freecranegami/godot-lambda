@@ -989,6 +989,9 @@
 		<member name="interface/editor/appearance/editor_screen" type="int" setter="" getter="">
 			The preferred monitor to display the editor. If [b]Auto[/b], the editor will remember the last screen it was displayed on across multiple sessions.
 		</member>
+		<member name="interface/editor/lazy_load_documentation" type="bool" setter="" getter="" default="true">
+			If [code]true[/code], the class documentation is only loaded into memory when it is first needed (Help, documentation search, tooltips, the Create Node dialog), instead of at editor startup. This lowers memory use and startup time. The first use may pause briefly while the documentation loads.
+		</member>
 		<member name="interface/editor/appearance/expand_to_title" type="bool" setter="" getter="">
 			Expanding main editor window content to the title, if supported by [DisplayServer]. See [constant DisplayServer.WINDOW_FLAG_EXTEND_TO_TITLE].
 			Specific to the macOS platform.

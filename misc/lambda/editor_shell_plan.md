@@ -23,3 +23,11 @@ Goal: an editor that feels built for a phone first. Dark, high contrast, rounded
 ## Constraints
 - Every step must keep desktop usable. Mobile-only behavior is gated on touch optimizations or portrait mode.
 - Nothing here can be tested without a device, so each step ships small.
+
+## Editor memory: lazy class documentation (implemented, partial)
+
+`interface/editor/lazy_load_documentation` (default on). `EditorHelp::generate_doc` only records that the docs are wanted;
+the first `_wait_for_thread()` (every accessor calls it) starts the load. Script docs queue in the existing
+`_docs_to_add` lists until then. Limit: the Inspector reads the docs for each property it builds, so inspecting any node
+loads them. Decoupling that (resolve `doc_path` from ClassDB, or only when a tooltip or the deprecation check needs it)
+is the next step and is not done. Not compiled locally.

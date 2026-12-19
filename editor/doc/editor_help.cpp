@@ -281,6 +281,7 @@ void EditorHelp::_class_list_select(const String &p_select) {
 }
 
 void EditorHelp::_class_desc_select(const String &p_select) {
+	_wait_for_thread();
 	if (p_select.begins_with("$")) { // Enum.
 		const String link = p_select.substr(1);
 
@@ -727,6 +728,7 @@ void EditorHelp::_pop_code_font() {
 }
 
 Error EditorHelp::_goto_desc(const String &p_class, bool p_can_trigger_save_history) {
+	_wait_for_thread();
 	if (!doc->class_list.has(p_class)) {
 		return ERR_DOES_NOT_EXIST;
 	}
@@ -983,6 +985,7 @@ void EditorHelp::_update_method_descriptions(const DocData::ClassDoc &p_classdoc
 }
 
 void EditorHelp::_update_doc() {
+	_wait_for_thread();
 	if (!doc->class_list.has(edited_class)) {
 		return;
 	}
@@ -3019,6 +3022,11 @@ void EditorHelp::_add_text(const String &p_bbcode) {
 }
 
 void EditorHelp::_wait_for_thread(Thread &p_thread) {
+	if (doc_load_pending && &p_thread == &worker_thread) {
+		// Something needs the documentation now: start loading it.
+		doc_load_pending = false;
+		_generate_doc_now(pending_use_cache, pending_use_script_cache);
+	}
 	if (p_thread.is_started()) {
 		p_thread.wait_to_finish();
 	}
@@ -3327,6 +3335,20 @@ void EditorHelp::save_script_doc_cache() {
 }
 
 void EditorHelp::generate_doc(bool p_use_cache, bool p_use_script_cache) {
+	// Loading the docs costs memory and startup time, and many sessions never read them.
+	// While nothing has loaded them yet, only remember that they are wanted; the first access loads them.
+	// Once loaded, regeneration (after an extension reload, for example) is immediate as before.
+	const bool lazy = !doc && EditorSettings::get_singleton() && EDITOR_GET("interface/editor/lazy_load_documentation");
+	if (lazy || doc_load_pending) {
+		pending_use_cache = doc_load_pending ? (pending_use_cache && p_use_cache) : p_use_cache;
+		pending_use_script_cache = doc_load_pending ? (pending_use_script_cache && p_use_script_cache) : p_use_script_cache;
+		doc_load_pending = true;
+		return;
+	}
+	_generate_doc_now(p_use_cache, p_use_script_cache);
+}
+
+void EditorHelp::_generate_doc_now(bool p_use_cache, bool p_use_script_cache) {
 	doc_generation_count++;
 	OS::get_singleton()->benchmark_begin_measure("EditorHelp", vformat("Generate Documentation (Run %d)", doc_generation_count));
 
@@ -3445,6 +3467,7 @@ Dictionary EditorHelp::get_state() {
 }
 
 void EditorHelp::cleanup_doc() {
+	doc_load_pending = false; // Never load the docs just to free them.
 	_wait_for_thread();
 	memdelete(doc);
 	doc = nullptr;
