@@ -1049,7 +1049,7 @@ void RenderForwardMobile::_pre_opaque_render(RenderDataRD *p_render_data) {
 				}
 
 				// Cascade 0 sets up the light's atlas rect each frame, and near cascades change too fast to be worth caching.
-				if (splits > 1 && shadow_data.pass >= splits / 2) {
+				if (splits > 1 && uint32_t(shadow_data.pass) >= splits / 2) {
 					DirectionalCascadeCache &entry = directional_shadow_cache[shadow_data.light].cascades[shadow_data.pass];
 
 					const Projection projection = light_storage->light_instance_get_shadow_camera(shadow_data.light, shadow_data.pass);
@@ -3090,19 +3090,19 @@ bool RenderForwardMobile::_hash_shadow_casters(const PagedArray<RenderGeometryIn
 	uint32_t h1 = hash_murmur3_one_64(geometry_change_serial);
 	uint32_t h2 = hash_murmur3_one_32(uint32_t(p_instances.size()));
 	for (uint32_t i = 0; i < p_instances.size(); i++) {
-		const GeometryInstanceForwardMobile *gi = static_cast<const GeometryInstanceForwardMobile *>(p_instances[i]);
-		const GeometryInstanceForwardMobile::Data *d = gi->data;
-		if (d->skeleton.is_valid() || gi->mesh_instance.is_valid() || gi->shader_uniforms_offset >= 0 || d->base_type == RSE::INSTANCE_MULTIMESH || d->base_type == RSE::INSTANCE_PARTICLES || gi->dirty_list_element.in_list()) {
+		const GeometryInstanceForwardMobile *geom = static_cast<const GeometryInstanceForwardMobile *>(p_instances[i]);
+		const GeometryInstanceForwardMobile::Data *d = geom->data;
+		if (d->skeleton.is_valid() || geom->mesh_instance.is_valid() || geom->shader_uniforms_offset >= 0 || d->base_type == RSE::INSTANCE_MULTIMESH || d->base_type == RSE::INSTANCE_PARTICLES || geom->dirty_list_element.in_list()) {
 			return false;
 		}
-		for (const GeometryInstanceSurfaceDataCache *surf = gi->surface_caches; surf; surf = surf->next) {
+		for (const GeometryInstanceSurfaceDataCache *surf = geom->surface_caches; surf; surf = surf->next) {
 			if ((surf->shader_shadow && surf->shader_shadow->is_animated()) || (surf->shader && surf->shader->is_animated())) {
 				return false;
 			}
 		}
-		h1 = hash_murmur3_one_64(uint64_t(uintptr_t(gi)), h1);
-		h2 = hash_murmur3_buffer(&gi->transform, sizeof(Transform3D), h2);
-		h2 = hash_murmur3_one_32(gi->layer_mask, h2);
+		h1 = hash_murmur3_one_64(uint64_t(uintptr_t(geom)), h1);
+		h2 = hash_murmur3_buffer(&geom->transform, sizeof(Transform3D), h2);
+		h2 = hash_murmur3_one_32(geom->layer_mask, h2);
 	}
 	r_hash = (uint64_t(h1) << 32) | h2;
 	return true;
