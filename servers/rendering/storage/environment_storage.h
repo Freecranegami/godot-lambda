@@ -129,6 +129,8 @@ private:
 		float volumetric_fog_sky_affect = 1.0;
 		bool volumetric_fog_temporal_reprojection = true;
 		float volumetric_fog_temporal_reprojection_amount = 0.9;
+		int volumetric_fog_resolution = 0; // 0 = use the project setting.
+		int volumetric_fog_depth_slices = 0; // 0 = use the project setting.
 
 		// Glow
 		bool glow_enabled = false;
@@ -273,6 +275,9 @@ public:
 
 	// Volumetric Fog
 	void environment_set_volumetric_fog(RID p_env, bool p_enable, float p_density, const Color &p_albedo, const Color &p_emission, float p_emission_energy, float p_anisotropy, float p_length, float p_detail_spread, float p_gi_inject, bool p_temporal_reprojection, float p_temporal_reprojection_amount, float p_ambient_inject, float p_sky_affect);
+	void environment_set_volumetric_fog_resolution(RID p_env, int p_resolution, int p_depth_slices);
+	int environment_get_volumetric_fog_resolution(RID p_env) const;
+	int environment_get_volumetric_fog_depth_slices(RID p_env) const;
 	bool environment_get_volumetric_fog_enabled(RID p_env) const;
 	float environment_get_volumetric_fog_density(RID p_env) const;
 	Color environment_get_volumetric_fog_scattering(RID p_env) const;

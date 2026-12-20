@@ -223,6 +223,15 @@ public:
 
 	uint32_t get_volumetric_fog_size() const { return volumetric_fog_size; }
 	uint32_t get_volumetric_fog_depth() const { return volumetric_fog_depth; }
+	// Per-environment overrides, 0 falls back to the project setting.
+	uint32_t _get_env_volumetric_fog_size(RID p_env) const {
+		const int v = p_env.is_valid() ? environment_get_volumetric_fog_resolution(p_env) : 0;
+		return v > 0 ? uint32_t(v) : volumetric_fog_size;
+	}
+	uint32_t _get_env_volumetric_fog_depth(RID p_env) const {
+		const int v = p_env.is_valid() ? environment_get_volumetric_fog_depth_slices(p_env) : 0;
+		return v > 0 ? uint32_t(v) : volumetric_fog_depth;
+	}
 	bool get_volumetric_fog_filter_active() const { return volumetric_fog_filter_active; }
 
 	virtual RID fog_volume_instance_create(RID p_fog_volume) override;

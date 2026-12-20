@@ -224,6 +224,8 @@ private:
 	float volumetric_fog_sky_affect = 1.0;
 	bool volumetric_fog_temporal_reproject = true;
 	float volumetric_fog_temporal_reproject_amount = 0.9;
+	int volumetric_fog_resolution = 0;
+	int volumetric_fog_depth_slices = 0;
 	void _update_volumetric_fog();
 
 	// Adjustment
@@ -463,6 +465,10 @@ public:
 	bool is_volumetric_fog_temporal_reprojection_enabled() const;
 	void set_volumetric_fog_temporal_reprojection_amount(float p_amount);
 	float get_volumetric_fog_temporal_reprojection_amount() const;
+	void set_volumetric_fog_resolution(int p_resolution);
+	int get_volumetric_fog_resolution() const;
+	void set_volumetric_fog_depth_slices(int p_slices);
+	int get_volumetric_fog_depth_slices() const;
 
 	// Adjustment
 	void set_adjustment_enabled(bool p_enabled);

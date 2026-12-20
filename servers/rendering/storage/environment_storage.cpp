@@ -529,6 +529,25 @@ void RendererEnvironmentStorage::environment_set_volumetric_fog(RID p_env, bool 
 	env->volumetric_fog_sky_affect = p_sky_affect;
 }
 
+void RendererEnvironmentStorage::environment_set_volumetric_fog_resolution(RID p_env, int p_resolution, int p_depth_slices) {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL(env);
+	env->volumetric_fog_resolution = p_resolution;
+	env->volumetric_fog_depth_slices = p_depth_slices;
+}
+
+int RendererEnvironmentStorage::environment_get_volumetric_fog_resolution(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 0);
+	return env->volumetric_fog_resolution;
+}
+
+int RendererEnvironmentStorage::environment_get_volumetric_fog_depth_slices(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 0);
+	return env->volumetric_fog_depth_slices;
+}
+
 bool RendererEnvironmentStorage::environment_get_volumetric_fog_enabled(RID p_env) const {
 	Environment *env = environment_owner.get_or_null(p_env);
 	ERR_FAIL_NULL_V(env, false);

@@ -701,6 +701,7 @@ public:
 	virtual void environment_set_fog_depth(RID p_env, float p_curve, float p_begin, float p_end) = 0;
 	virtual void environment_set_atmosphere(RID p_env, bool p_enable, float p_density, const Color &p_rayleigh_color, float p_mie_density, float p_mie_anisotropy, float p_rayleigh_height, float p_mie_height) = 0;
 
+	virtual void environment_set_volumetric_fog_resolution(RID p_env, int p_resolution, int p_depth_slices) = 0;
 	virtual void environment_set_volumetric_fog(RID p_env, bool p_enable, float p_density, const Color &p_albedo, const Color &p_emission, float p_emission_energy, float p_anisotropy, float p_length, float p_detail_spread, float p_gi_inject, bool p_temporal_reprojection, float p_temporal_reprojection_amount, float p_ambient_inject, float p_sky_affect) = 0;
 	virtual void environment_set_volumetric_fog_volume_size(int p_size, int p_depth) = 0;
 	virtual void environment_set_volumetric_fog_filter_active(bool p_enable) = 0;

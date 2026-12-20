@@ -883,12 +883,12 @@ void RenderForwardMobile::_update_volumetric_fog(Ref<RenderSceneBuffersRD> p_ren
 
 	Size2i size = p_render_buffers->get_internal_size();
 	float ratio = float(size.x) / float((size.x + size.y) / 2);
-	uint32_t target_width = uint32_t(float(get_volumetric_fog_size()) * ratio);
-	uint32_t target_height = uint32_t(float(get_volumetric_fog_size()) / ratio);
+	uint32_t target_width = uint32_t(float(_get_env_volumetric_fog_size(p_environment)) * ratio);
+	uint32_t target_height = uint32_t(float(_get_env_volumetric_fog_size(p_environment)) / ratio);
 
 	if (p_render_buffers->has_custom_data(RB_SCOPE_FOG)) {
 		Ref<RendererRD::Fog::VolumetricFog> fog = p_render_buffers->get_custom_data(RB_SCOPE_FOG);
-		if (p_environment.is_null() || !environment_get_volumetric_fog_enabled(p_environment) || fog->width != target_width || fog->height != target_height || fog->depth != get_volumetric_fog_depth()) {
+		if (p_environment.is_null() || !environment_get_volumetric_fog_enabled(p_environment) || fog->width != target_width || fog->height != target_height || fog->depth != _get_env_volumetric_fog_depth(p_environment)) {
 			p_render_buffers->set_custom_data(RB_SCOPE_FOG, Ref<RenderBufferCustomDataRD>());
 		}
 	}
@@ -900,7 +900,7 @@ void RenderForwardMobile::_update_volumetric_fog(Ref<RenderSceneBuffersRD> p_ren
 	if (!p_render_buffers->has_custom_data(RB_SCOPE_FOG)) {
 		Ref<RendererRD::Fog::VolumetricFog> fog;
 		fog.instantiate();
-		fog->init(Vector3i(target_width, target_height, get_volumetric_fog_depth()), sky.sky_shader.default_shader_rd);
+		fog->init(Vector3i(target_width, target_height, _get_env_volumetric_fog_depth(p_environment)), sky.sky_shader.default_shader_rd);
 		p_render_buffers->set_custom_data(RB_SCOPE_FOG, fog);
 	}
 

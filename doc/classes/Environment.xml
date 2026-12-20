@@ -372,6 +372,9 @@
 			A value of [code]0.0[/code] disables global volumetric fog while allowing [FogVolume]s to display volumetric fog in specific areas.
 			To make volumetric fog work as a volumetric [i]lighting[/i] solution, set [member volumetric_fog_density] to the lowest non-zero value ([code]0.0001[/code]) then increase lights' [member Light3D.light_volumetric_fog_energy] to values between [code]10000[/code] and [code]100000[/code] to compensate for the very low density.
 		</member>
+		<member name="volumetric_fog_depth_slices" type="int" setter="set_volumetric_fog_depth_slices" getter="get_volumetric_fog_depth_slices" default="0">
+			Number of depth slices in this environment's volumetric fog grid. [code]0[/code] uses [member ProjectSettings.rendering/environment/volumetric_fog/volume_depth]. More slices give smoother depth transitions and sharper light shafts along the view direction, at a higher cost.
+		</member>
 		<member name="volumetric_fog_detail_spread" type="float" setter="set_volumetric_fog_detail_spread" getter="get_volumetric_fog_detail_spread" default="2.0">
 			The distribution of size down the length of the froxel buffer. A higher value compresses the froxels closer to the camera and places more detail closer to the camera.
 		</member>
@@ -392,6 +395,9 @@
 		</member>
 		<member name="volumetric_fog_length" type="float" setter="set_volumetric_fog_length" getter="get_volumetric_fog_length" default="64.0">
 			The distance over which the volumetric fog is computed. Increase to compute fog over a greater range, decrease to add more detail when a long range is not needed. For best quality fog, keep this as low as possible. See also [member ProjectSettings.rendering/environment/volumetric_fog/volume_depth].
+		</member>
+		<member name="volumetric_fog_resolution" type="int" setter="set_volumetric_fog_resolution" getter="get_volumetric_fog_resolution" default="0">
+			Number of cells along the longer screen axis of this environment's volumetric fog grid. [code]0[/code] uses [member ProjectSettings.rendering/environment/volumetric_fog/volume_size]. Higher values give tighter halos around small lights and sharper shadowed shafts, at a cost that grows with the square of the value. Use with [member volumetric_fog_temporal_reprojection_enabled] to hide the remaining blockiness.
 		</member>
 		<member name="volumetric_fog_sky_affect" type="float" setter="set_volumetric_fog_sky_affect" getter="get_volumetric_fog_sky_affect" default="1.0">
 			The factor to use when affecting the sky with volumetric fog. [code]1.0[/code] means that volumetric fog can fully obscure the sky. Lower values reduce the impact of volumetric fog on sky rendering, with [code]0.0[/code] not affecting sky rendering at all.

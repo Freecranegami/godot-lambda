@@ -416,6 +416,18 @@ bool RendererSceneRender::environment_get_volumetric_fog_temporal_reprojection(R
 	return environment_storage.environment_get_volumetric_fog_temporal_reprojection(p_env);
 }
 
+void RendererSceneRender::environment_set_volumetric_fog_resolution(RID p_env, int p_resolution, int p_depth_slices) {
+	environment_storage.environment_set_volumetric_fog_resolution(p_env, p_resolution, p_depth_slices);
+}
+
+int RendererSceneRender::environment_get_volumetric_fog_resolution(RID p_env) const {
+	return environment_storage.environment_get_volumetric_fog_resolution(p_env);
+}
+
+int RendererSceneRender::environment_get_volumetric_fog_depth_slices(RID p_env) const {
+	return environment_storage.environment_get_volumetric_fog_depth_slices(p_env);
+}
+
 float RendererSceneRender::environment_get_volumetric_fog_temporal_reprojection_amount(RID p_env) const {
 	return environment_storage.environment_get_volumetric_fog_temporal_reprojection_amount(p_env);
 }

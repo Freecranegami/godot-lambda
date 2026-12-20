@@ -190,6 +190,9 @@ public:
 	float environment_get_volumetric_fog_sky_affect(RID p_env) const;
 	bool environment_get_volumetric_fog_temporal_reprojection(RID p_env) const;
 	float environment_get_volumetric_fog_temporal_reprojection_amount(RID p_env) const;
+	void environment_set_volumetric_fog_resolution(RID p_env, int p_resolution, int p_depth_slices);
+	int environment_get_volumetric_fog_resolution(RID p_env) const;
+	int environment_get_volumetric_fog_depth_slices(RID p_env) const;
 	float environment_get_volumetric_fog_ambient_inject(RID p_env) const;
 
 	virtual void environment_set_volumetric_fog_volume_size(int p_size, int p_depth) = 0;

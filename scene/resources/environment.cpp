@@ -1008,6 +1008,25 @@ void Environment::_update_volumetric_fog() {
 			volumetric_fog_temporal_reproject_amount,
 			volumetric_fog_ambient_inject,
 			volumetric_fog_sky_affect);
+	RS::get_singleton()->environment_set_volumetric_fog_resolution(environment, volumetric_fog_resolution, volumetric_fog_depth_slices);
+}
+
+void Environment::set_volumetric_fog_resolution(int p_resolution) {
+	volumetric_fog_resolution = p_resolution;
+	_update_volumetric_fog();
+}
+
+int Environment::get_volumetric_fog_resolution() const {
+	return volumetric_fog_resolution;
+}
+
+void Environment::set_volumetric_fog_depth_slices(int p_slices) {
+	volumetric_fog_depth_slices = p_slices;
+	_update_volumetric_fog();
+}
+
+int Environment::get_volumetric_fog_depth_slices() const {
+	return volumetric_fog_depth_slices;
 }
 
 void Environment::set_volumetric_fog_enabled(bool p_enable) {
@@ -1657,6 +1676,10 @@ void Environment::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_volumetric_fog_sky_affect"), &Environment::get_volumetric_fog_sky_affect);
 	ClassDB::bind_method(D_METHOD("set_volumetric_fog_temporal_reprojection_enabled", "enabled"), &Environment::set_volumetric_fog_temporal_reprojection_enabled);
 	ClassDB::bind_method(D_METHOD("is_volumetric_fog_temporal_reprojection_enabled"), &Environment::is_volumetric_fog_temporal_reprojection_enabled);
+	ClassDB::bind_method(D_METHOD("set_volumetric_fog_resolution", "resolution"), &Environment::set_volumetric_fog_resolution);
+	ClassDB::bind_method(D_METHOD("get_volumetric_fog_resolution"), &Environment::get_volumetric_fog_resolution);
+	ClassDB::bind_method(D_METHOD("set_volumetric_fog_depth_slices", "slices"), &Environment::set_volumetric_fog_depth_slices);
+	ClassDB::bind_method(D_METHOD("get_volumetric_fog_depth_slices"), &Environment::get_volumetric_fog_depth_slices);
 	ClassDB::bind_method(D_METHOD("set_volumetric_fog_temporal_reprojection_amount", "temporal_reprojection_amount"), &Environment::set_volumetric_fog_temporal_reprojection_amount);
 	ClassDB::bind_method(D_METHOD("get_volumetric_fog_temporal_reprojection_amount"), &Environment::get_volumetric_fog_temporal_reprojection_amount);
 
@@ -1672,6 +1695,9 @@ void Environment::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "volumetric_fog_detail_spread", PROPERTY_HINT_EXP_EASING, "positive_only"), "set_volumetric_fog_detail_spread", "get_volumetric_fog_detail_spread");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "volumetric_fog_ambient_inject", PROPERTY_HINT_RANGE, "0.0,16,0.01,exp"), "set_volumetric_fog_ambient_inject", "get_volumetric_fog_ambient_inject");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "volumetric_fog_sky_affect", PROPERTY_HINT_RANGE, "0,1,0.001"), "set_volumetric_fog_sky_affect", "get_volumetric_fog_sky_affect");
+	ADD_SUBGROUP("Quality", "volumetric_fog_");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "volumetric_fog_resolution", PROPERTY_HINT_RANGE, "0,512,1,or_greater"), "set_volumetric_fog_resolution", "get_volumetric_fog_resolution");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "volumetric_fog_depth_slices", PROPERTY_HINT_RANGE, "0,512,1,or_greater"), "set_volumetric_fog_depth_slices", "get_volumetric_fog_depth_slices");
 	ADD_SUBGROUP("Temporal Reprojection", "volumetric_fog_temporal_reprojection_");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "volumetric_fog_temporal_reprojection_enabled"), "set_volumetric_fog_temporal_reprojection_enabled", "is_volumetric_fog_temporal_reprojection_enabled");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "volumetric_fog_temporal_reprojection_amount", PROPERTY_HINT_RANGE, "0.5,0.99,0.001"), "set_volumetric_fog_temporal_reprojection_amount", "get_volumetric_fog_temporal_reprojection_amount");
