@@ -71,6 +71,7 @@ import org.godotengine.godot.editor.utils.GameMenuUtils
 import org.godotengine.godot.editor.utils.GameMenuUtils.GameEmbedMode
 import org.godotengine.godot.editor.utils.GameMenuUtils.fetchGameEmbedMode
 import org.godotengine.godot.error.Error
+import org.godotengine.godot.utils.CrashLogger
 import org.godotengine.godot.utils.DialogUtils
 import org.godotengine.godot.utils.PermissionsUtil
 import org.godotengine.godot.utils.ProcessPhoenix
@@ -307,6 +308,7 @@ abstract class BaseGodotEditor : GodotActivity(), GameMenuFragment.GameMenuListe
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		installSplashScreen()
+		CrashLogger.install(applicationContext)
 
 		val editorWindowInfo = getEditorWindowInfo()
 		if (editorWindowInfo == EDITOR_MAIN_INFO || isRunGameInfo(editorWindowInfo)) {
@@ -629,6 +631,8 @@ abstract class BaseGodotEditor : GodotActivity(), GameMenuFragment.GameMenuListe
 	override fun onResume() {
 		super.onResume()
 		updateWindowAppearance()
+		// Storage access may have just been granted from the permission screen.
+		CrashLogger.ensureFolders(applicationContext)
 
 		if (getEditorWindowInfo() == EDITOR_MAIN_INFO &&
 			godot?.isEditorHint() == true &&
