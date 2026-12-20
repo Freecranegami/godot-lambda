@@ -1331,13 +1331,14 @@ void fragment() {
 					surftool.instantiate();
 					surftool->begin(Mesh::PRIMITIVE_TRIANGLES);
 
-					// Arrow profile
+					// Arrow profile. Thicker heads on touchscreens, so they are visible and tappable under a finger.
+					const real_t arrow_thickness = 1.0 + (MAX(real_t(EDITOR_GET("interface/touchscreen/scale_gizmo_handles")), real_t(1.0)) - 1.0) * 0.5;
 					const int arrow_points = 5;
 					Vector3 arrow[5] = {
 						nivec * 0.0 + ivec * 0.0,
 						nivec * 0.01 + ivec * 0.0,
 						nivec * 0.01 + ivec * GIZMO_ARROW_OFFSET,
-						nivec * GIZMO_ARROW_RADIUS + ivec * GIZMO_ARROW_OFFSET,
+						nivec * GIZMO_ARROW_RADIUS * arrow_thickness + ivec * GIZMO_ARROW_OFFSET,
 						nivec * 0.0 + ivec * (GIZMO_ARROW_OFFSET + GIZMO_ARROW_SIZE),
 					};
 

@@ -38,6 +38,7 @@
 #include "editor/scene/3d/node_3d_editor_plugin.h"
 #include "editor/scene/3d/node_3d_editor_viewport.h"
 #include "editor/settings/editor_settings.h"
+#include "editor/themes/editor_scale.h"
 #include "scene/main/scene_tree.h"
 #include "scene/resources/3d/primitive_meshes.h"
 #include "servers/rendering/rendering_server.h"
@@ -603,13 +604,16 @@ void EditorNode3DGizmo::handles_intersect_ray(Camera3D *p_camera, const Vector2 
 		t.set_look_at(t.origin, t.origin - camera_xform.basis.get_column(2), camera_xform.basis.get_column(1));
 	}
 
+	// Fingers are far less precise than a mouse: enlarge the pick radius with the touch handle scale.
+	const float handle_pick_radius = HANDLE_HALF_SIZE * EDSCALE * MAX(float(EDITOR_GET("interface/touchscreen/scale_gizmo_handles")), 1.0f);
+
 	float min_d = 1e20;
 
 	for (int i = 0; i < secondary_handles.size(); i++) {
 		Vector3 hpos = t.xform(secondary_handles[i]);
 		Vector2 p = p_camera->unproject_position(hpos);
 
-		if (p.distance_to(p_point) < HANDLE_HALF_SIZE) {
+		if (p.distance_to(p_point) < handle_pick_radius) {
 			real_t dp = p_camera->get_transform().origin.distance_to(hpos);
 			if (dp < min_d) {
 				min_d = dp;
@@ -633,7 +637,7 @@ void EditorNode3DGizmo::handles_intersect_ray(Camera3D *p_camera, const Vector2 
 		Vector3 hpos = t.xform(handles[i]);
 		Vector2 p = p_camera->unproject_position(hpos);
 
-		if (p.distance_to(p_point) < HANDLE_HALF_SIZE) {
+		if (p.distance_to(p_point) < handle_pick_radius) {
 			real_t dp = p_camera->get_transform().origin.distance_to(hpos);
 			if (dp < min_d) {
 				min_d = dp;

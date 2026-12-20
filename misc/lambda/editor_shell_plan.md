@@ -12,6 +12,10 @@ Goal: an editor that feels built for a phone first. Dark, high contrast, rounded
 
 - **Portrait renderer picker** is a Renderer submenu in the main menu. Touch layouts use at least 48 dp inspector rows.
 
+- **Touch 3D gizmos**: translate/scale arrows and planes and the rotation rings get a hit area that grows with
+  `interface/touchscreen/scale_gizmo_handles` (x1.6 at the default 2), arrow heads are drawn thicker, node gizmo handles
+  (lights, cameras, collision shapes) use a bigger pick radius, and the transform gizmo is larger by default on touch devices (110 px).
+
 ## Next (in order)
 1. **Bottom navigation bar**: add Output as a third dock button and show a badge for new errors.
 2. **Dock sheets**: tapping a bottom tab slides up a sheet over the viewport with a drag handle, so the viewport stays large when no dock is open.

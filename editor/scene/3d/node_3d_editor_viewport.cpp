@@ -1621,6 +1621,13 @@ static Key _get_key_modifier(Ref<InputEventWithModifiers> e) {
 	return Key::NONE;
 }
 
+// Extra reach for gizmo hit testing on touchscreens, where a fingertip covers far more than a mouse pointer.
+// Follows "interface/touchscreen/scale_gizmo_handles" (1 on desktop, so nothing changes there).
+static real_t _get_gizmo_touch_factor() {
+	const real_t handle_scale = EDITOR_GET("interface/touchscreen/scale_gizmo_handles");
+	return 1.0 + (MAX(handle_scale, real_t(1.0)) - 1.0) * 0.6;
+}
+
 bool Node3DEditorViewport::_transform_gizmo_select(const Vector2 &p_screenpos, bool p_highlight_only) {
 	if (!spatial_editor->is_gizmo_visible()) {
 		return false;
@@ -1632,6 +1639,7 @@ bool Node3DEditorViewport::_transform_gizmo_select(const Vector2 &p_screenpos, b
 		return false;
 	}
 
+	const real_t touch_factor = _get_gizmo_touch_factor();
 	Vector3 ray_pos = get_ray_pos(p_screenpos);
 	Vector3 ray = get_ray(p_screenpos);
 
@@ -1647,7 +1655,7 @@ bool Node3DEditorViewport::_transform_gizmo_select(const Vector2 &p_screenpos, b
 
 			Vector3 r;
 
-			const real_t effective_radius = grabber_radius * 1.5;
+			const real_t effective_radius = grabber_radius * 1.5 * touch_factor;
 			if (Geometry3D::segment_intersects_sphere(ray_pos, ray_pos + ray * MAX_Z, grabber_pos, effective_radius, &r)) {
 				const real_t cost = _screen_space_selection_cost(grabber_pos, effective_radius, r);
 				if (cost < col_cost) {
@@ -1688,7 +1696,7 @@ bool Node3DEditorViewport::_transform_gizmo_select(const Vector2 &p_screenpos, b
 					const real_t dist = r.distance_to(grabber_pos);
 					// Allow some tolerance to make the plane easier to click,
 					// even if the click is actually slightly outside the plane.
-					const real_t effective_size = grabber_size * 1.5;
+					const real_t effective_size = grabber_size * 1.5 * touch_factor;
 					if (dist < effective_size) {
 						const real_t cost = _screen_space_selection_cost(grabber_pos, effective_size, r);
 						if (cost < col_cost) {
@@ -1728,7 +1736,7 @@ bool Node3DEditorViewport::_transform_gizmo_select(const Vector2 &p_screenpos, b
 			if (hit_normal.dot(_get_camera_normal()) < 0.05) {
 				hit_position = gt.xform_inv(hit_position).abs();
 				int min_axis = hit_position.min_axis_index();
-				if (hit_position[min_axis] < gizmo_scale * GIZMO_RING_HALF_WIDTH) {
+				if (hit_position[min_axis] < gizmo_scale * GIZMO_RING_HALF_WIDTH * touch_factor) {
 					col_axis = min_axis;
 				}
 			}
@@ -1748,7 +1756,7 @@ bool Node3DEditorViewport::_transform_gizmo_select(const Vector2 &p_screenpos, b
 				const Vector3 r_dir = (r - gt.origin).normalized();
 
 				if (_get_camera_normal().dot(r_dir) <= 0.005) {
-					if (dist > gizmo_scale * (GIZMO_CIRCLE_SIZE - GIZMO_RING_HALF_WIDTH) && dist < gizmo_scale * (GIZMO_CIRCLE_SIZE + GIZMO_RING_HALF_WIDTH)) {
+					if (dist > gizmo_scale * (GIZMO_CIRCLE_SIZE - GIZMO_RING_HALF_WIDTH * touch_factor) && dist < gizmo_scale * (GIZMO_CIRCLE_SIZE + GIZMO_RING_HALF_WIDTH * touch_factor)) {
 						const real_t d = ray_pos.distance_to(r);
 						if (d < col_d) {
 							col_d = d;
@@ -1766,7 +1774,7 @@ bool Node3DEditorViewport::_transform_gizmo_select(const Vector2 &p_screenpos, b
 			real_t distance_ray_to_center = closest_point_on_ray.distance_to(gt.origin);
 
 			real_t view_rotation_radius = gizmo_scale * spatial_editor->gizmo_view_rotation_scale;
-			real_t circumference_tolerance = gizmo_scale * GIZMO_RING_HALF_WIDTH;
+			real_t circumference_tolerance = gizmo_scale * GIZMO_RING_HALF_WIDTH * touch_factor;
 
 			if (Math::abs(distance_ray_to_center - view_rotation_radius) < circumference_tolerance &&
 					ray_length_to_center > 0) {
@@ -1833,7 +1841,7 @@ bool Node3DEditorViewport::_transform_gizmo_select(const Vector2 &p_screenpos, b
 
 			Vector3 r;
 
-			const real_t effective_radius = grabber_radius * 1.5;
+			const real_t effective_radius = grabber_radius * 1.5 * touch_factor;
 			if (Geometry3D::segment_intersects_sphere(ray_pos, ray_pos + ray * MAX_Z, grabber_pos, effective_radius, &r)) {
 				const real_t cost = _screen_space_selection_cost(grabber_pos, effective_radius, r);
 				if (cost < col_cost) {
@@ -1872,7 +1880,7 @@ bool Node3DEditorViewport::_transform_gizmo_select(const Vector2 &p_screenpos, b
 					const real_t dist = r.distance_to(grabber_pos);
 					// Allow some tolerance to make the plane easier to click,
 					// even if the click is actually slightly outside the plane.
-					const real_t effective_size = grabber_size * 1.5;
+					const real_t effective_size = grabber_size * 1.5 * touch_factor;
 					if (dist < effective_size) {
 						const real_t cost = _screen_space_selection_cost(grabber_pos, effective_size, r);
 						if (cost < col_cost) {
