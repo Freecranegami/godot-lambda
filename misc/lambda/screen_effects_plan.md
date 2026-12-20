@@ -109,3 +109,12 @@ identical to redrawing, no staleness. Cascades with skeletons, mesh instances (b
 multimesh, particles, instance shader uniforms or `is_animated()` shaders always redraw. The
 whole-atlas clear is replaced by per-region clears of redrawn cascades. Cascade 0 always draws.
 Not compiled locally; verify in CI.
+
+## Mobile renderer: SSIL as lightweight dynamic GI (implemented)
+
+Wires the shared `SSEffects` SSIL (importance-sampled gather over the previous frame's mipmapped color, blurred and interleaved)
+into Mobile, enabled by `Environment.ssil_enabled`. It reuses the SSAO/SSR normal prepass and depth downsample, shares the
+last-frame buffer with SSR (now allocated with mipmaps when SSIL is on), and is applied to ambient light in the scene shader
+(set 1 binding 30, spec bit 7): `ambient *= 1 - ssil.a; ambient += ssil.rgb * albedo`, with the Mobile luminance multiplier applied.
+Limits: screen space only (off-screen light does not bounce), one frame of latency, no multiview, no reflection probes.
+Pair it with the existing ambient/sky light for the far field. Not compiled locally; verify in CI.

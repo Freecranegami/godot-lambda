@@ -2057,6 +2057,14 @@ void main() {
 #endif // USE_SPECULAR_OCCLUSION
 	ambient_light *= albedo.rgb;
 
+	if (sc_use_ssil()) {
+		hvec4 ssil = hvec4(textureLod(sampler2D(ssil_buffer, SAMPLER_LINEAR_CLAMP), screen_uv, 0.0));
+		// Bounced light was gathered from the previous frame's color buffer, which is stored divided by the luminance multiplier.
+		ssil.rgb *= half(sc_luminance_multiplier());
+		ambient_light *= half(1.0) - ssil.a;
+		ambient_light += ssil.rgb * albedo.rgb;
+	}
+
 #endif // !AMBIENT_LIGHT_DISABLED
 
 	// convert ao to direct light ao

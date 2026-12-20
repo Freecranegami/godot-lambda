@@ -101,7 +101,10 @@ private:
 		struct SSEffectsData {
 			Projection ssr_last_frame_projection;
 			Transform3D ssr_last_frame_transform;
+			Projection ssil_last_frame_projection;
+			Transform3D ssil_last_frame_transform;
 
+			RendererRD::SSEffects::SSILRenderBuffers ssil;
 			RendererRD::SSEffects::SSAORenderBuffers ssao;
 			RendererRD::SSEffects::SSRRenderBuffers ssr;
 			RendererRD::SSEffects::SSCSRenderBuffers sscs;
@@ -110,6 +113,7 @@ private:
 			bool ssao_active = false;
 			bool ssr_active = false;
 			bool sscs_active = false;
+			bool ssil_active = false;
 		} ss_effects_data;
 
 		void ensure_normal_roughness_texture();
@@ -501,13 +505,24 @@ protected:
 		float fadeout_to = 300.0;
 	} ssao_quality_cache;
 
+	struct SSILQualityCache {
+		bool valid = false;
+		RSE::EnvironmentSSILQuality quality = RSE::ENV_SSIL_QUALITY_MEDIUM;
+		bool half_size = true;
+		float adaptive_target = 0.5;
+		int blur_passes = 4;
+		float fadeout_from = 50.0;
+		float fadeout_to = 300.0;
+	} ssil_quality_cache;
+
 	RendererRD::SSEffects *_get_ss_effects();
+	void _process_ssil(Ref<RenderSceneBuffersRD> p_render_buffers, RID p_environment, RID p_normal_buffer, const Projection &p_projection, const Transform3D &p_transform);
 	void _process_ssao(Ref<RenderSceneBuffersRD> p_render_buffers, RID p_environment, RID p_normal_buffer, const Projection &p_projection);
 	void _process_sscs(Ref<RenderSceneBuffersRD> p_render_buffers, const Projection &p_projection, const Transform3D &p_transform, const LocalVector<int> &p_contact_shadows, const RenderShadowData *p_render_shadows, float p_taa_frame_count);
 	void _process_ssr(Ref<RenderSceneBuffersRD> p_render_buffers, RID p_environment, RID p_normal_buffer, const Projection &p_projection, const Transform3D &p_transform);
 
 	virtual void environment_set_ssao_quality(RSE::EnvironmentSSAOQuality p_quality, bool p_half_size, float p_adaptive_target, int p_blur_passes, float p_fadeout_from, float p_fadeout_to) override;
-	virtual void environment_set_ssil_quality(RSE::EnvironmentSSILQuality p_quality, bool p_half_size, float p_adaptive_target, int p_blur_passes, float p_fadeout_from, float p_fadeout_to) override {}
+	virtual void environment_set_ssil_quality(RSE::EnvironmentSSILQuality p_quality, bool p_half_size, float p_adaptive_target, int p_blur_passes, float p_fadeout_from, float p_fadeout_to) override;
 	virtual void environment_set_ssr_half_size(bool p_half_size) override {} // Mobile always traces SSR at half size.
 	virtual void environment_set_ssr_roughness_quality(RSE::EnvironmentSSRRoughnessQuality p_quality) override {}
 

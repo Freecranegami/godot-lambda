@@ -189,6 +189,7 @@ void RenderForwardMobile::RenderBufferDataForwardMobile::free_data() {
 		render_buffers->clear_context(RB_SCOPE_SSR);
 		render_buffers->clear_context(RB_SCOPE_SSLF);
 		render_buffers->clear_context(RB_SCOPE_SSCS);
+		render_buffers->clear_context(RB_SCOPE_SSIL);
 	}
 }
 
@@ -858,6 +859,21 @@ RID RenderForwardMobile::_setup_render_pass_uniform_set(RenderListType p_render_
 		u.append_id(sscs_texture);
 		uniforms.push_back(u);
 	}
+	{
+		// SSIL result (falls back to black, never sampled unless active).
+		RD::Uniform u;
+		u.binding = 30;
+		u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+		RID ssil_texture;
+		if (rb_data.is_valid() && rb_data->ss_effects_data.ssil_active && rb->has_texture(RB_SCOPE_SSIL, RB_FINAL)) {
+			ssil_texture = rb->get_texture(RB_SCOPE_SSIL, RB_FINAL);
+		}
+		if (ssil_texture.is_null()) {
+			ssil_texture = texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_BLACK);
+		}
+		u.append_id(ssil_texture);
+		uniforms.push_back(u);
+	}
 
 	return UniformSetCacheRD::get_singleton()->get_cache_vec(scene_shader.get_default_shader_rd(is_multiview), RENDER_PASS_UNIFORM_SET, uniforms);
 }
@@ -1178,14 +1194,16 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	bool using_ssao = false;
 	bool using_ssr = false;
 	bool using_sscs = false;
+	bool using_ssil = false;
 	if (rb_data.is_valid() && !is_multiview && !is_reflection_probe && get_debug_draw_mode() != RSE::VIEWPORT_DEBUG_DRAW_UNSHADED) {
 		using_sscs = bool(GLOBAL_GET_CACHED(bool, "rendering/lights_and_shadows/contact_shadow/enabled")) && p_render_data->contact_shadows.size() > 0;
 	}
 	if (rb_data.is_valid() && !is_multiview && !is_reflection_probe && is_environment(p_render_data->environment) && get_debug_draw_mode() != RSE::VIEWPORT_DEBUG_DRAW_UNSHADED) {
 		using_ssao = environment_get_ssao_enabled(p_render_data->environment);
 		using_ssr = environment_get_ssr_enabled(p_render_data->environment);
+		using_ssil = environment_get_ssil_enabled(p_render_data->environment);
 	}
-	if (using_ssr) {
+	if (using_ssr || using_ssil) {
 		// We need the final color in the internal texture, which the subpass post process does not leave there.
 		using_subpass_post_process = false;
 	}
@@ -1193,6 +1211,7 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 		rb_data->ss_effects_data.ssao_active = false;
 		rb_data->ss_effects_data.ssr_active = false;
 		rb_data->ss_effects_data.sscs_active = false;
+		rb_data->ss_effects_data.ssil_active = false;
 	}
 
 	if (use_msaa && _compositor_effects_has_flag(p_render_data, RSE::COMPOSITOR_EFFECT_FLAG_ACCESS_RESOLVED_DEPTH, RSE::COMPOSITOR_EFFECT_CALLBACK_TYPE_ANY)) {
@@ -1495,7 +1514,7 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	}
 
 	bool ssr_ready = false;
-	if ((using_ssao || using_ssr || using_sscs) && render_list[RENDER_LIST_OPAQUE].elements.size() > 0) {
+	if ((using_ssao || using_ssr || using_sscs || using_ssil) && render_list[RENDER_LIST_OPAQUE].elements.size() > 0) {
 		RendererRD::SSEffects *sse = _get_ss_effects();
 		rb_data->ensure_normal_roughness_texture();
 		RID normal_roughness_fb = rb_data->get_normal_roughness_fb();
@@ -1519,14 +1538,21 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 			RID normal_roughness = rb_data->get_normal_roughness();
 			const Projection &projection = p_render_data->scene_data->view_projection[0];
 
-			if (using_ssr) {
-				sse->allocate_last_frame_buffer(rb, false, true);
+			if (using_ssr || using_ssil) {
+				sse->allocate_last_frame_buffer(rb, using_ssil, using_ssr);
+			}
+			if (using_ssao || using_ssil) {
+				RENDER_TIMESTAMP("Prepare Depth for SSAO/SSIL");
+				sse->downsample_depth(rb, 0, projection);
 			}
 			if (using_ssao) {
-				RENDER_TIMESTAMP("Prepare Depth for SSAO");
-				sse->downsample_depth(rb, 0, projection);
 				_process_ssao(rb, p_render_data->environment, normal_roughness, projection);
 				rb_data->ss_effects_data.ssao_active = true;
+			}
+			if (using_ssil) {
+				_process_ssil(rb, p_render_data->environment, normal_roughness, projection, p_render_data->scene_data->cam_transform);
+				rb_data->ss_effects_data.ssil_active = true;
+				ssr_ready = true; // The finished frame must be copied for the next frame's SSIL as well.
 			}
 			if (using_sscs) {
 				_process_sscs(rb, projection, p_render_data->scene_data->cam_transform, p_render_data->contact_shadows, p_render_data->render_shadows, p_render_data->scene_data->taa_frame_count);
@@ -1542,6 +1568,7 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	base_specialization.use_ssao = rb_data.is_valid() && rb_data->ss_effects_data.ssao_active;
 	base_specialization.use_ssr = rb_data.is_valid() && rb_data->ss_effects_data.ssr_active;
 	base_specialization.use_sscs = rb_data.is_valid() && rb_data->ss_effects_data.sscs_active;
+	base_specialization.use_ssil = rb_data.is_valid() && rb_data->ss_effects_data.ssil_active;
 
 	{
 		RDD::BreadcrumbMarker breadcrumb;
@@ -1736,8 +1763,8 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 	}
 
 	if (ssr_ready) {
-		RD::get_singleton()->draw_command_begin_label("Copy Framebuffer for SSR");
-		RENDER_TIMESTAMP("Copy Final Framebuffer (SSR)");
+		RD::get_singleton()->draw_command_begin_label("Copy Framebuffer for SSR/SSIL");
+		RENDER_TIMESTAMP("Copy Final Framebuffer (SSR/SSIL)");
 		ss_effects->copy_internal_texture_to_last_frame(rb, *copy_effects);
 		RD::get_singleton()->draw_command_end_label();
 	}
@@ -3971,6 +3998,9 @@ RendererRD::SSEffects *RenderForwardMobile::_get_ss_effects() {
 		if (ssao_quality_cache.valid) {
 			ss_effects->ssao_set_quality(ssao_quality_cache.quality, ssao_quality_cache.half_size, ssao_quality_cache.adaptive_target, ssao_quality_cache.blur_passes, ssao_quality_cache.fadeout_from, ssao_quality_cache.fadeout_to);
 		}
+		if (ssil_quality_cache.valid) {
+			ss_effects->ssil_set_quality(ssil_quality_cache.quality, ssil_quality_cache.half_size, ssil_quality_cache.adaptive_target, ssil_quality_cache.blur_passes, ssil_quality_cache.fadeout_from, ssil_quality_cache.fadeout_to);
+		}
 	}
 	return ss_effects;
 }
@@ -3987,6 +4017,53 @@ void RenderForwardMobile::environment_set_ssao_quality(RSE::EnvironmentSSAOQuali
 	if (ss_effects) {
 		ss_effects->ssao_set_quality(p_quality, p_half_size, p_adaptive_target, p_blur_passes, p_fadeout_from, p_fadeout_to);
 	}
+}
+
+void RenderForwardMobile::environment_set_ssil_quality(RSE::EnvironmentSSILQuality p_quality, bool p_half_size, float p_adaptive_target, int p_blur_passes, float p_fadeout_from, float p_fadeout_to) {
+	ssil_quality_cache.valid = true;
+	ssil_quality_cache.quality = p_quality;
+	ssil_quality_cache.half_size = p_half_size;
+	ssil_quality_cache.adaptive_target = p_adaptive_target;
+	ssil_quality_cache.blur_passes = p_blur_passes;
+	ssil_quality_cache.fadeout_from = p_fadeout_from;
+	ssil_quality_cache.fadeout_to = p_fadeout_to;
+
+	if (ss_effects) {
+		ss_effects->ssil_set_quality(p_quality, p_half_size, p_adaptive_target, p_blur_passes, p_fadeout_from, p_fadeout_to);
+	}
+}
+
+void RenderForwardMobile::_process_ssil(Ref<RenderSceneBuffersRD> p_render_buffers, RID p_environment, RID p_normal_buffer, const Projection &p_projection, const Transform3D &p_transform) {
+	ERR_FAIL_NULL(ss_effects);
+	ERR_FAIL_COND(p_render_buffers.is_null());
+	ERR_FAIL_COND(p_environment.is_null());
+
+	Ref<RenderBufferDataForwardMobile> rb_data = p_render_buffers->get_custom_data(RB_SCOPE_MOBILE);
+	ERR_FAIL_COND(rb_data.is_null());
+
+	RENDER_TIMESTAMP("Process SSIL");
+
+	RendererRD::SSEffects::SSILSettings settings;
+	settings.radius = environment_get_ssil_radius(p_environment);
+	settings.intensity = environment_get_ssil_intensity(p_environment);
+	settings.sharpness = environment_get_ssil_sharpness(p_environment);
+	settings.normal_rejection = environment_get_ssil_normal_rejection(p_environment);
+	settings.full_screen_size = p_render_buffers->get_internal_size();
+
+	ss_effects->ssil_allocate_buffers(p_render_buffers, rb_data->ss_effects_data.ssil, settings);
+
+	Transform3D transform = p_transform;
+	transform.set_origin(Vector3(0.0, 0.0, 0.0));
+
+	Projection correction;
+	correction.set_depth_correction(true);
+	Projection projection = correction * p_projection;
+	Projection last_frame_projection = rb_data->ss_effects_data.ssil_last_frame_projection * Projection(rb_data->ss_effects_data.ssil_last_frame_transform.affine_inverse()) * Projection(transform) * projection.inverse();
+
+	ss_effects->screen_space_indirect_lighting(p_render_buffers, rb_data->ss_effects_data.ssil, 0, p_normal_buffer, p_projection, last_frame_projection, settings);
+
+	rb_data->ss_effects_data.ssil_last_frame_projection = projection;
+	rb_data->ss_effects_data.ssil_last_frame_transform = transform;
 }
 
 void RenderForwardMobile::_process_ssao(Ref<RenderSceneBuffersRD> p_render_buffers, RID p_environment, RID p_normal_buffer, const Projection &p_projection) {

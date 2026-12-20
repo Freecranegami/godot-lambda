@@ -253,6 +253,10 @@ bool sc_use_sscs() {
 	return ((sc_packed_2() >> 6) & 1U) != 0;
 }
 
+bool sc_use_ssil() {
+	return ((sc_packed_2() >> 7) & 1U) != 0;
+}
+
 layout(constant_id = 3) const bool sc_emulate_point_size = false;
 
 #ifdef POINT_SIZE_USED
@@ -466,6 +470,9 @@ layout(set = 1, binding = 28) uniform texture2D ssr_buffer;
 
 // Screen-space contact shadows for directional lights, one layer per light.
 layout(set = 1, binding = 29) uniform texture2DArray sscs_buffer;
+
+// Screen-space indirect lighting (rgb: bounced light, a: occlusion of the regular ambient).
+layout(set = 1, binding = 30) uniform texture2D ssil_buffer;
 
 /* Set 2 Skeleton & Instancing (can change per item) */
 
