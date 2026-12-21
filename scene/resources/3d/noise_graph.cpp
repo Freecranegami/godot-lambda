@@ -30,6 +30,8 @@
 
 #include "noise_graph.h"
 
+#include "core/object/class_db.h"
+
 #include <cmath>
 
 static const int MAX_GRAPH_NODES = 1024;

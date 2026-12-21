@@ -31,6 +31,7 @@
 #include "float_grid.h"
 
 #include "core/math/math_funcs.h"
+#include "core/object/class_db.h"
 #include "core/templates/local_vector.h"
 
 #include <cmath>
