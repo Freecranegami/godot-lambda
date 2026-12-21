@@ -684,8 +684,8 @@ void EditorDockManager::set_portrait_layout(bool p_portrait) {
 
 	// Portrait stacks the layout instead of moving docks: the left docks go above the main
 	// screen and the right docks below it, each as a full-width row, and inside a row the
-	// docks sit side by side. Only one side is open at a time (see set_compact_open_side),
-	// so the viewport is not squeezed. Every dock keeps its own slot, so the saved desktop
+	// docks sit side by side. Each side opens on its own (see set_compact_side_open), and both
+	// can be open together; the viewport keeps the remaining height. Every dock keeps its own slot, so the saved desktop
 	// arrangement stays valid.
 	main_hsplit->set_vertical(p_portrait);
 	for (DockSplitContainer *column : vsplits) {
@@ -716,13 +716,13 @@ void EditorDockManager::set_portrait_layout(bool p_portrait) {
 			main_vsplit->get_parent()->add_child(compact_bar);
 		}
 		compact_bar->show();
-		compact_open_side = 0;
+		compact_open_sides = 0;
 		_apply_compact_layout();
 	} else {
 		if (compact_bar) {
 			compact_bar->hide();
 		}
-		compact_open_side = 0;
+		compact_open_sides = 0;
 		_apply_compact_layout();
 		if (!portrait_saved_hsplit_offsets.is_empty()) {
 			main_hsplit->set_split_offsets(portrait_saved_hsplit_offsets);
@@ -738,29 +738,28 @@ bool EditorDockManager::is_slot_shown(int p_slot) const {
 		return true;
 	}
 	const int side = p_slot <= EditorDock::DOCK_SLOT_LEFT_BR ? 1 : 2;
-	return compact_open_side == side;
+	return is_compact_side_open(side);
 }
 
 void EditorDockManager::_compact_button_toggled(bool p_pressed, int p_side) {
-	if (p_pressed) {
-		set_compact_open_side(p_side);
-	} else if (compact_open_side == p_side) {
-		set_compact_open_side(0);
-	}
+	set_compact_side_open(p_side, p_pressed);
 }
 
-void EditorDockManager::set_compact_open_side(int p_side) {
-	if (compact_open_side == p_side) {
+void EditorDockManager::set_compact_side_open(int p_side, bool p_open) {
+	ERR_FAIL_COND(p_side < 1 || p_side > 2);
+	const int bit = 1 << (p_side - 1);
+	const int new_sides = p_open ? (compact_open_sides | bit) : (compact_open_sides & ~bit);
+	if (new_sides == compact_open_sides) {
 		return;
 	}
-	compact_open_side = p_side;
+	compact_open_sides = new_sides;
 	_apply_compact_layout();
 }
 
 void EditorDockManager::_apply_compact_layout() {
 	for (int i = 0; i < 2; i++) {
 		if (compact_buttons[i]) {
-			compact_buttons[i]->set_pressed_no_signal(portrait_layout && compact_open_side == i + 1);
+			compact_buttons[i]->set_pressed_no_signal(portrait_layout && is_compact_side_open(i + 1));
 		}
 	}
 
@@ -781,8 +780,9 @@ void EditorDockManager::_apply_compact_layout() {
 	if (area.y <= 0) {
 		area = EditorNode::get_singleton()->get_window()->get_size();
 	}
-	// The open side takes about half the height. The viewport keeps the rest.
-	const int drawer = CLAMP(int(area.y * 0.5), int(160 * EDSCALE), int(520 * EDSCALE));
+	// One open side takes about half the height. With both open each takes about a third, so the viewport keeps the rest.
+	const bool both_open = is_compact_side_open(1) && is_compact_side_open(2);
+	const int drawer = CLAMP(int(area.y * (both_open ? 0.33 : 0.5)), int(140 * EDSCALE), int(520 * EDSCALE));
 
 	// The center column is the third child. Columns before it are on top, columns after it below.
 	Vector<int> visible;
@@ -871,7 +871,7 @@ void EditorDockManager::open_dock(EditorDock *p_dock, bool p_set_current) {
 
 		_move_dock(p_dock, slot, tab_index, p_set_current && slot->can_switch_dock());
 		if (portrait_layout && p_set_current && slot_index >= EditorDock::DOCK_SLOT_LEFT_UL && slot_index <= EditorDock::DOCK_SLOT_RIGHT_BR) {
-			set_compact_open_side(slot_index <= EditorDock::DOCK_SLOT_LEFT_BR ? 1 : 2);
+			set_compact_side_open(slot_index <= EditorDock::DOCK_SLOT_LEFT_BR ? 1 : 2, true);
 		}
 	} else {
 		_open_dock_in_window(p_dock, true, true);

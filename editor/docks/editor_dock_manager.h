@@ -114,7 +114,7 @@ private:
 
 	// Compact (portrait) layout: the viewport gets the whole screen and one side's docks slide in
 	// at a time, opened from a bar of large buttons at the bottom. 0 = closed, 1 = left, 2 = right.
-	int compact_open_side = 0;
+	int compact_open_sides = 0; // Bit 0: upper docks, bit 1: lower docks. Both can be open at once.
 	HBoxContainer *compact_bar = nullptr;
 	Button *compact_buttons[2] = { nullptr, nullptr };
 	void _compact_button_toggled(bool p_pressed, int p_side);
@@ -181,9 +181,9 @@ public:
 	bool are_docks_visible() const;
 
 	void set_portrait_layout(bool p_portrait);
-	void set_compact_open_side(int p_side);
+	void set_compact_side_open(int p_side, bool p_open);
 	HBoxContainer *get_compact_bar() const { return compact_bar; }
-	int get_compact_open_side() const { return compact_open_side; }
+	bool is_compact_side_open(int p_side) const { return (compact_open_sides & (1 << (p_side - 1))) != 0; }
 	// Whether a dock slot may be shown right now. Portrait only shows the open side.
 	bool is_slot_shown(int p_slot) const;
 
