@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ProceduralMesh" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Fast native builders for common procedural shapes, safe to call from worker threads.
+	</brief_description>
+	<description>
+		[ProceduralMesh] builds icospheres, noisy blobs, tapered tubes and cones in native code. It is meant for generating trees, rocks, terrain props and similar shapes at runtime without authored assets, where doing the same work in GDScript loops is too slow.
+		All builders are static functions that return surface arrays in the format used by [method ArrayMesh.add_surface_from_arrays] (vertices, normals, vertex colors, UVs and indices). They only use local data, so they can be called from worker threads, for example with [WorkerThreadPool]. Build all parts of a tree on a thread, combine them with [method merge], and create the final [ArrayMesh] with [method to_mesh] when done.
+		Every builder takes a [param color] that is written to the vertex colors, which lets one material with [member BaseMaterial3D.vertex_color_use_as_albedo] enabled draw bark and leaves in different colors.
+		[codeblock]
+		var trunk = ProceduralMesh.tapered_tube(PackedVector3Array([Vector3.ZERO, Vector3(0, 2, 0.2), Vector3(0, 4, 0)]), PackedFloat32Array([0.3, 0.2, 0.05]), 8, true, false, Color(0.4, 0.28, 0.15))
+		var leaves = ProceduralMesh.blob(1.5, 2, 0.35, 1.5, 42, Vector3(1, 0.8, 1), Color(0.2, 0.5, 0.15))
+		var tree = ProceduralMesh.merge([trunk, leaves], [Transform3D.IDENTITY, Transform3D(Basis(), Vector3(0, 4, 0))])
+		$MeshInstance3D.mesh = ProceduralMesh.to_mesh(tree, material)
+		[/codeblock]
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="blob" qualifiers="static">
+			<return type="Array" />
+			<param index="0" name="radius" type="float" default="1.0" />
+			<param index="1" name="subdivisions" type="int" default="2" />
+			<param index="2" name="roughness" type="float" default="0.3" />
+			<param index="3" name="noise_frequency" type="float" default="1.5" />
+			<param index="4" name="seed" type="int" default="0" />
+			<param index="5" name="scale" type="Vector3" default="Vector3(1, 1, 1)" />
+			<param index="6" name="color" type="Color" default="Color(1, 1, 1, 1)" />
+			<description>
+				Builds an icosphere whose surface is displaced by smooth noise, with normals recomputed from the displaced surface. Good for foliage clumps and rocks. [param roughness] is the displacement strength relative to [param radius], [param noise_frequency] sets how many bumps appear around the surface, and [param seed] selects the pattern. The same arguments always give the same result. [param scale] stretches the shape on each axis.
+			</description>
+		</method>
+		<method name="cone" qualifiers="static">
+			<return type="Array" />
+			<param index="0" name="radius" type="float" default="1.0" />
+			<param index="1" name="height" type="float" default="1.0" />
+			<param index="2" name="radial_segments" type="int" default="8" />
+			<param index="3" name="cap_base" type="bool" default="true" />
+			<param index="4" name="color" type="Color" default="Color(1, 1, 1, 1)" />
+			<description>
+				Builds a cone with its base centered on the origin and its tip at [code](0, height, 0)[/code]. [param radial_segments] is clamped between 3 and 128. If [param cap_base] is [code]true[/code], the base is closed with a flat disc.
+			</description>
+		</method>
+		<method name="icosphere" qualifiers="static">
+			<return type="Array" />
+			<param index="0" name="radius" type="float" default="1.0" />
+			<param index="1" name="subdivisions" type="int" default="2" />
+			<param index="2" name="color" type="Color" default="Color(1, 1, 1, 1)" />
+			<description>
+				Builds a sphere from a subdivided icosahedron, which has evenly sized triangles and no pinched poles. [param subdivisions] is clamped between 0 (20 triangles) and 6. Each level multiplies the triangle count by 4. Normals are smooth.
+			</description>
+		</method>
+		<method name="merge" qualifiers="static">
+			<return type="Array" />
+			<param index="0" name="surfaces" type="Array" />
+			<param index="1" name="transforms" type="Array" default="[]" />
+			<description>
+				Combines several surface arrays, for example the results of the other builders, into one. [param transforms] optionally holds one [Transform3D] for each surface, in the same order, to place each part. Missing transforms mean no change. Normals are transformed correctly for non-uniform scale. Invalid or empty surfaces are skipped.
+			</description>
+		</method>
+		<method name="tapered_tube" qualifiers="static">
+			<return type="Array" />
+			<param index="0" name="path" type="PackedVector3Array" />
+			<param index="1" name="radii" type="PackedFloat32Array" />
+			<param index="2" name="radial_segments" type="int" default="8" />
+			<param index="3" name="cap_start" type="bool" default="true" />
+			<param index="4" name="cap_end" type="bool" default="true" />
+			<param index="5" name="color" type="Color" default="Color(1, 1, 1, 1)" />
+			<description>
+				Builds a tube that follows [param path], which needs at least two points, with a radius that can change along the way. Useful for trunks, branches, roots and vines. [param radii] can have one value (constant radius), two values (start and end radius, blended by distance along the path), or one value for each path point. The rings are rotated without twisting along curved paths, and the normals follow the taper. [param radial_segments] is clamped between 3 and 128. [param cap_start] and [param cap_end] close the ends with flat discs. Returns an empty array if the arguments are invalid.
+			</description>
+		</method>
+		<method name="to_mesh" qualifiers="static">
+			<return type="ArrayMesh" />
+			<param index="0" name="surface" type="Array" />
+			<param index="1" name="material" type="Material" default="null" />
+			<description>
+				Creates an [ArrayMesh] with one surface from a surface array returned by one of the builders or by [method merge]. If [param material] is set, it is assigned to the surface.
+				[b]Note:[/b] The builders are thread safe, but creating the mesh follows the usual rules for creating an [ArrayMesh]. Do it on the main thread unless your project uses a thread-safe rendering thread model.
+			</description>
+		</method>
+	</methods>
+</class>
