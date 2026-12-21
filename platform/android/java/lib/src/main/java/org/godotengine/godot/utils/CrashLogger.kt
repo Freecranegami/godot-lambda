@@ -32,9 +32,14 @@ package org.godotengine.godot.utils
 
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Debug
+import android.os.Handler
+import android.os.Looper
 import android.os.Environment
 import android.util.Log
 import java.io.File
@@ -62,7 +67,66 @@ object CrashLogger {
 	private const val PREFS_NAME = "godot_lambda_crash_logger"
 	private const val PREF_LAST_EXIT = "last_exit_timestamp"
 
+	private const val MEMORY_FILE = "last_memory.txt"
+	private const val MEMORY_INTERVAL_MS = 10_000L
+
 	private var installed = false
+
+	/** One line describing the app and system memory right now. */
+	private fun memorySnapshot(context: Context, label: String): String {
+		return try {
+			val info = Debug.MemoryInfo()
+			Debug.getMemoryInfo(info)
+			val system = ActivityManager.MemoryInfo()
+			(context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(system)
+			val mb = 1024L * 1024L
+			val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+			"$time $label: app PSS ${info.totalPss / 1024} MB, native heap ${Debug.getNativeHeapAllocatedSize() / mb} MB, " +
+				"system available ${system.availMem / mb} MB (low-memory threshold ${system.threshold / mb} MB, low=${system.lowMemory})\n"
+		} catch (e: Throwable) {
+			""
+		}
+	}
+
+	/**
+	 * Records memory use so a silent kill by the system (SIGKILL, usually out of memory) can be explained at the next launch.
+	 * The latest snapshot is overwritten every few seconds, and trim-memory warnings are appended as they happen.
+	 */
+	private fun startMemoryTracking(context: Context) {
+		val file = File(context.filesDir, MEMORY_FILE)
+		val handler = Handler(Looper.getMainLooper())
+		val tick = object : Runnable {
+			override fun run() {
+				try {
+					file.writeText(memorySnapshot(context, "periodic"))
+				} catch (e: Throwable) {
+					// Best effort.
+				}
+				handler.postDelayed(this, MEMORY_INTERVAL_MS)
+			}
+		}
+		handler.post(tick)
+		context.registerComponentCallbacks(object : ComponentCallbacks2 {
+			override fun onTrimMemory(level: Int) {
+				try {
+					File(context.filesDir, "trim_memory.txt").appendText(memorySnapshot(context, "trim level $level"))
+				} catch (e: Throwable) {
+					// Best effort.
+				}
+			}
+
+			override fun onConfigurationChanged(newConfig: Configuration) {}
+
+			@Suppress("OVERRIDE_DEPRECATION")
+			override fun onLowMemory() {
+				try {
+					File(context.filesDir, "trim_memory.txt").appendText(memorySnapshot(context, "LOW MEMORY"))
+				} catch (e: Throwable) {
+					// Best effort.
+				}
+			}
+		})
+	}
 
 	/** Returns the shared storage logs folder if it can be written, otherwise null. */
 	private fun getSharedLogsDir(context: Context): File? {
@@ -160,6 +224,7 @@ object CrashLogger {
 
 		try {
 			reportPreviousExits(app)
+			startMemoryTracking(app)
 		} catch (e: Throwable) {
 			Log.w(TAG, "Unable to read previous process exits", e)
 		}
@@ -172,6 +237,18 @@ object CrashLogger {
 		} catch (e: Throwable) {
 			""
 		}
+	}
+
+	/** Memory data recorded before the previous run was killed. A SIGKILL while in the foreground is usually the low-memory killer. */
+	private fun memoryReportForKill(context: Context): String {
+		val last = File(context.filesDir, MEMORY_FILE)
+		val trim = File(context.filesDir, "trim_memory.txt")
+		val text = StringBuilder("\nLast memory snapshot before the process was killed (up to 10 s old):\n")
+		text.append(if (last.exists()) last.readText() else "(none)\n")
+		text.append("\nMemory warnings from the system (newest last):\n")
+		text.append(if (trim.exists()) trim.readLines().takeLast(20).joinToString("\n") + "\n" else "(none)\n")
+		trim.delete()
+		return text.toString()
 	}
 
 	/** Saves a log for crashes and hangs of earlier runs that could not log themselves (API 30+). */
@@ -207,7 +284,8 @@ object CrashLogger {
 				"Status: ${exit.status}\n" +
 				"Process: ${exit.processName} (pid ${exit.pid})\n" +
 				"Importance: ${exit.importance}\n" +
-				"PSS: ${exit.pss} kB, RSS: ${exit.rss} kB\n"
+				"PSS: ${exit.pss} kB, RSS: ${exit.rss} kB\n" +
+				(if (reason == ApplicationExitInfo.REASON_SIGNALED) memoryReportForKill(context) else "")
 			File(dir, "${label}_$name.log").writeText(text)
 			// ANR traces are text; native tombstones are protobuf, so keep them as binary.
 			try {
