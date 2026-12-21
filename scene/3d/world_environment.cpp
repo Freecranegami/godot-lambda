@@ -500,8 +500,9 @@ void WorldEnvironment::_update_sky(double p_delta) {
 		cloud_offset += Vector2(Math::cos(a), Math::sin(a)) * cloud_wind_speed * float(p_delta);
 		// The noise tiles every 4000 * scale; wrapping on 10 tiles keeps both noise octaves seamless.
 		float wrap = 40000.0f * cloud_scale;
-		cloud_offset.x = Math::fposmod(cloud_offset.x, wrap);
-		cloud_offset.y = Math::fposmod(cloud_offset.y, wrap);
+		const float off_x = float(cloud_offset.x);
+		const float off_y = float(cloud_offset.y);
+		cloud_offset = Vector2(off_x - wrap * Math::floor(off_x / wrap), off_y - wrap * Math::floor(off_y / wrap));
 	}
 	material->set_cloud_offset(cloud_offset);
 
@@ -527,8 +528,12 @@ void WorldEnvironment::_update_sky(double p_delta) {
 	sun_shadow_factor = Math::lerp(sun_shadow_factor, sun_target, k);
 	moon_shadow_factor = Math::lerp(moon_shadow_factor, moon_target, k);
 
-	_apply_light(sun, sun_state, material, true, Math::smoothstep(-0.05f, 0.08f, sun_dir.y), sun_shadow_factor);
-	_apply_light(moon, moon_state, material, false, Math::smoothstep(-0.05f, 0.08f, moon_dir.y), moon_shadow_factor);
+	auto horizon_fade = [](float p_y) {
+		float t = CLAMP((p_y + 0.05f) / 0.13f, 0.0f, 1.0f);
+		return t * t * (3.0f - 2.0f * t);
+	};
+	_apply_light(sun, sun_state, material, true, horizon_fade(float(sun_dir.y)), sun_shadow_factor);
+	_apply_light(moon, moon_state, material, false, horizon_fade(float(moon_dir.y)), moon_shadow_factor);
 }
 
 void WorldEnvironment::_bind_methods() {
