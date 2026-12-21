@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="NoiseGraph" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		A graph of noise operations that fills whole chunks of heights in native code.
+	</brief_description>
+	<description>
+		[NoiseGraph] builds a small graph of noise and math nodes and evaluates it in native code. A single call fills a whole chunk of heights, so it can replace GDScript loops of noise calls per vertex.
+		Each [code]add_*[/code] method returns the id of a new node, and a node can only use nodes created earlier. The result of the graph is the last node, or the node chosen with [method set_output]. Noise nodes return values from [code]-1[/code] to [code]1[/code]. Once built, a graph can be sampled from several threads at once, but it must not be changed while that happens.
+		[codeblock]
+		var g = NoiseGraph.new()
+		var warp_x = g.add_noise(NoiseGraph.NOISE_PERLIN, NoiseGraph.FRACTAL_FBM, 0.004, 2, 2.0, 0.5, 11)
+		var warp_y = g.add_noise(NoiseGraph.NOISE_PERLIN, NoiseGraph.FRACTAL_FBM, 0.004, 2, 2.0, 0.5, 12)
+		var ridges = g.add_noise(NoiseGraph.NOISE_PERLIN, NoiseGraph.FRACTAL_RIDGED, 0.003, 5, 2.0, 0.5, 1)
+		var warped = g.add_warp(ridges, warp_x, warp_y, 60.0)
+		var island = g.add_radial(Vector2.ZERO, 800.0, 1.5)
+		var h = g.add_math(NoiseGraph.MATH_MULTIPLY, warped, island)
+		g.add_remap(h, -1.0, 1.0, 0.0, 120.0)
+		
+		# One call for a 65 x 65 chunk whose corner is at world (512, -256), one cell per 2 units.
+		var heights = g.generate(65, 65, Vector2(512, -256), 2.0)
+		[/codeblock]
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="add_blend">
+			<return type="int" />
+			<param index="0" name="a" type="int" />
+			<param index="1" name="b" type="int" />
+			<param index="2" name="weight_node" type="int" default="-1" />
+			<param index="3" name="weight" type="float" default="0.5" />
+			<description>
+				Adds a node that blends from node [param a] to node [param b]. The blend amount comes from node [param weight_node], limited to 0 to 1, or from [param weight] if [param weight_node] is [code]-1[/code]. Returns the id of the new node.
+			</description>
+		</method>
+		<method name="add_constant">
+			<return type="int" />
+			<param index="0" name="value" type="float" />
+			<description>
+				Adds a node with a fixed value. Returns the id of the new node.
+			</description>
+		</method>
+		<method name="add_curl">
+			<return type="int" />
+			<param index="0" name="input" type="int" />
+			<param index="1" name="component" type="int" />
+			<param index="2" name="epsilon" type="float" default="1.0" />
+			<param index="3" name="strength" type="float" default="1.0" />
+			<description>
+				Adds a node with one component of the curl of node [param input], which is treated as a scalar field. [param component] [code]0[/code] gives the x part and [code]1[/code] the y part. Use both as the warp inputs of [method add_warp] for a flowing, swirling warp. The derivative is measured over [param epsilon] world units and multiplied by [param strength]. Its size is about the frequency of the input, so a [param strength] near [code]1 / frequency[/code] gives values close to [code]1[/code]. Returns the id of the new node.
+			</description>
+		</method>
+		<method name="add_curve">
+			<return type="int" />
+			<param index="0" name="input" type="int" />
+			<param index="1" name="curve" type="Curve" />
+			<param index="2" name="in_min" type="float" default="0.0" />
+			<param index="3" name="in_max" type="float" default="1.0" />
+			<description>
+				Adds a node that maps node [param input] through [param curve]. The range from [param in_min] to [param in_max] is scaled to the curve's domain first. The curve is read once, so later changes to it do not affect the graph. Returns the id of the new node.
+			</description>
+		</method>
+		<method name="add_math">
+			<return type="int" />
+			<param index="0" name="op" type="int" enum="NoiseGraph.MathOp" />
+			<param index="1" name="a" type="int" />
+			<param index="2" name="b" type="int" default="-1" />
+			<param index="3" name="constant" type="float" default="0.0" />
+			<description>
+				Adds a node that combines node [param a] with node [param b], or with [param constant] if [param b] is [code]-1[/code]. [constant MATH_ABS] and [constant MATH_NEGATE] only use [param a]. Returns the id of the new node.
+			</description>
+		</method>
+		<method name="add_noise">
+			<return type="int" />
+			<param index="0" name="type" type="int" enum="NoiseGraph.NoiseType" default="0" />
+			<param index="1" name="fractal" type="int" enum="NoiseGraph.FractalType" default="0" />
+			<param index="2" name="frequency" type="float" default="0.01" />
+			<param index="3" name="octaves" type="int" default="4" />
+			<param index="4" name="lacunarity" type="float" default="2.0" />
+			<param index="5" name="gain" type="float" default="0.5" />
+			<param index="6" name="seed" type="int" default="0" />
+			<description>
+				Adds a noise node. The output is between [code]-1[/code] and [code]1[/code]. [param frequency] is in cycles per world unit, so [code]0.01[/code] gives features about 100 units wide. Each of the [param octaves] (1 to 16) multiplies the frequency by [param lacunarity] and the strength by [param gain]. [param fractal] chooses how octaves combine. Returns the id of the new node.
+			</description>
+		</method>
+		<method name="add_position">
+			<return type="int" />
+			<param index="0" name="axis" type="int" />
+			<description>
+				Adds a node whose value is the world x position ([param axis] [code]0[/code]) or y position ([code]1[/code]) being sampled. Useful for slopes and gradients. Returns the id of the new node.
+			</description>
+		</method>
+		<method name="add_radial">
+			<return type="int" />
+			<param index="0" name="center" type="Vector2" />
+			<param index="1" name="radius" type="float" />
+			<param index="2" name="falloff" type="float" default="1.0" />
+			<description>
+				Adds a node that is [code]1[/code] at [param center] and falls to [code]0[/code] at [param radius]. [param falloff] is the exponent of the fall. Useful for island masks. Returns the id of the new node.
+			</description>
+		</method>
+		<method name="add_remap">
+			<return type="int" />
+			<param index="0" name="input" type="int" />
+			<param index="1" name="in_min" type="float" />
+			<param index="2" name="in_max" type="float" />
+			<param index="3" name="out_min" type="float" />
+			<param index="4" name="out_max" type="float" />
+			<param index="5" name="clamp" type="bool" default="true" />
+			<description>
+				Adds a node that maps the range from [param in_min] to [param in_max] of node [param input] onto the range from [param out_min] to [param out_max]. Returns the id of the new node.
+			</description>
+		</method>
+		<method name="add_warp">
+			<return type="int" />
+			<param index="0" name="input" type="int" />
+			<param index="1" name="warp_x" type="int" />
+			<param index="2" name="warp_y" type="int" />
+			<param index="3" name="amplitude" type="float" />
+			<description>
+				Adds a domain warp node. Node [param input] is evaluated at a position moved by [code]amplitude[/code] times the values of nodes [param warp_x] and [param warp_y]. Any nodes can be used as the warp, such as two noise nodes with different seeds or the two [method add_curl] components. Returns the id of the new node.
+			</description>
+		</method>
+		<method name="clear">
+			<return type="void" />
+			<description>
+				Removes all nodes and resets the output node.
+			</description>
+		</method>
+		<method name="fill_grid" qualifiers="const">
+			<return type="void" />
+			<param index="0" name="grid" type="FloatGrid" />
+			<param index="1" name="origin" type="Vector2" default="Vector2(0, 0)" />
+			<param index="2" name="step" type="float" default="1.0" />
+			<description>
+				Fills an existing [param grid] like [method generate] does, keeping its size.
+			</description>
+		</method>
+		<method name="generate" qualifiers="const">
+			<return type="FloatGrid" />
+			<param index="0" name="width" type="int" />
+			<param index="1" name="height" type="int" />
+			<param index="2" name="origin" type="Vector2" default="Vector2(0, 0)" />
+			<param index="3" name="step" type="float" default="1.0" />
+			<description>
+				Returns a new [FloatGrid] with the output of the graph. The cell at column [code]x[/code] and row [code]y[/code] holds the value at [code]origin + Vector2(x, y) * step[/code] in world units. Calling this once per terrain chunk, with the chunk's world position as [param origin], replaces per-vertex noise calls.
+			</description>
+		</method>
+		<method name="get_node_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of nodes.
+			</description>
+		</method>
+		<method name="get_output" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the output node set with [method set_output], or [code]-1[/code] if the last node is used.
+			</description>
+		</method>
+		<method name="sample" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="position" type="Vector2" />
+			<description>
+				Returns the output of the graph at a world position.
+			</description>
+		</method>
+		<method name="sample_points" qualifiers="const">
+			<return type="PackedFloat32Array" />
+			<param index="0" name="points" type="PackedVector2Array" />
+			<description>
+				Returns the output of the graph at each of the world positions in [param points]. This replaces a loop of [method sample] calls.
+			</description>
+		</method>
+		<method name="set_output">
+			<return type="void" />
+			<param index="0" name="node" type="int" />
+			<description>
+				Sets which node is the result of the graph. With [code]-1[/code], the most recently added node is used.
+			</description>
+		</method>
+	</methods>
+	<constants>
+		<constant name="NOISE_PERLIN" value="0" enum="NoiseType">
+			Smooth gradient noise.
+		</constant>
+		<constant name="NOISE_VALUE" value="1" enum="NoiseType">
+			Blocky, softer noise made from random values on a grid.
+		</constant>
+		<constant name="NOISE_CELLULAR" value="2" enum="NoiseType">
+			Distance to the nearest random point. Gives round pits or bumps.
+		</constant>
+		<constant name="NOISE_CELLULAR_EDGE" value="3" enum="NoiseType">
+			Distance difference between the two nearest points. Gives thin lines between cells.
+		</constant>
+		<constant name="NOISE_CELLULAR_VALUE" value="4" enum="NoiseType">
+			A random value for each cell. Gives flat plates.
+		</constant>
+		<constant name="FRACTAL_FBM" value="0" enum="FractalType">
+			Plain layered noise.
+		</constant>
+		<constant name="FRACTAL_RIDGED" value="1" enum="FractalType">
+			Sharp ridges, good for mountains.
+		</constant>
+		<constant name="FRACTAL_BILLOW" value="2" enum="FractalType">
+			Rounded, billowing shapes, good for hills and clouds.
+		</constant>
+		<constant name="MATH_ADD" value="0" enum="MathOp">
+			Adds the two inputs.
+		</constant>
+		<constant name="MATH_SUBTRACT" value="1" enum="MathOp">
+			Subtracts the second input from the first.
+		</constant>
+		<constant name="MATH_MULTIPLY" value="2" enum="MathOp">
+			Multiplies the two inputs.
+		</constant>
+		<constant name="MATH_MINIMUM" value="3" enum="MathOp">
+			Takes the smaller input.
+		</constant>
+		<constant name="MATH_MAXIMUM" value="4" enum="MathOp">
+			Takes the larger input.
+		</constant>
+		<constant name="MATH_POWER" value="5" enum="MathOp">
+			Raises the first input to the power of the second. Negative first inputs count as [code]0[/code].
+		</constant>
+		<constant name="MATH_ABS" value="6" enum="MathOp">
+			Absolute value of the first input.
+		</constant>
+		<constant name="MATH_NEGATE" value="7" enum="MathOp">
+			Negates the first input.
+		</constant>
+	</constants>
+</class>

@@ -282,12 +282,14 @@
 #include "scene/3d/world_environment.h"
 #include "scene/animation/root_motion_view.h"
 #include "scene/resources/3d/atmospheric_sky_material.h"
+#include "scene/resources/3d/float_grid.h"
 #include "scene/resources/3d/fog_material.h"
 #include "scene/resources/3d/importer_mesh.h"
 #include "scene/resources/3d/joint_limitation_3d.h"
 #include "scene/resources/3d/joint_limitation_cone_3d.h"
 #include "scene/resources/3d/mesh_library.h"
 #include "scene/resources/3d/navigation_mesh_source_geometry_data_3d.h"
+#include "scene/resources/3d/noise_graph.h"
 #include "scene/resources/3d/primitive_meshes.h"
 #include "scene/resources/3d/procedural_mesh.h"
 #include "scene/resources/3d/sky_material.h"
@@ -932,6 +934,8 @@ void register_scene_types() {
 	GDREGISTER_CLASS(PhysicalSkyMaterial);
 	GDREGISTER_CLASS(AtmosphericSkyMaterial);
 	GDREGISTER_CLASS(ProceduralMesh);
+	GDREGISTER_CLASS(FloatGrid);
+	GDREGISTER_CLASS(NoiseGraph);
 	SceneTree::add_idle_callback(BaseMaterial3D::flush_changes);
 	BaseMaterial3D::init_shaders();
 

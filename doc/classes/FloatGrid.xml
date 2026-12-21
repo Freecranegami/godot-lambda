@@ -1,0 +1,297 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="FloatGrid" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		A two dimensional array of floats with fast whole-array operations.
+	</brief_description>
+	<description>
+		[FloatGrid] is a two dimensional array of floats with whole-array operations, like a small NumPy for terrain, masks and other generated data. It lets generation code run as a few native calls instead of GDScript loops over every cell.
+		Operations that change values work in place and return the grid itself, so they can be chained. Use [method copy] to keep the original. Two grids used in one operation must have the same size. Separate [FloatGrid] objects can be used from separate threads.
+		[codeblock]
+		var heights = FloatGrid.create(65, 65)
+		heights.add(base_grid).multiply(40.0).blur(2)
+		var steep = heights.slope(2.0, true)
+		var mask = steep.copy().smoothstep(25.0, 45.0)
+		var height_at = heights.sample(Vector2(10.5, 3.25))
+		$TextureRect.texture = ImageTexture.create_from_image(heights.to_image(true))
+		[/codeblock]
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="abs">
+			<return type="FloatGrid" />
+			<description>
+				Replaces every value with its absolute value. Returns this grid.
+			</description>
+		</method>
+		<method name="add">
+			<return type="FloatGrid" />
+			<param index="0" name="other" type="Variant" />
+			<description>
+				Adds [param other] to every value. In place: this grid changes and is returned, so calls can be chained. [param other] is a [FloatGrid] of the same size or a number.
+			</description>
+		</method>
+		<method name="apply_curve">
+			<return type="FloatGrid" />
+			<param index="0" name="curve" type="Curve" />
+			<param index="1" name="in_min" type="float" default="0.0" />
+			<param index="2" name="in_max" type="float" default="1.0" />
+			<description>
+				Maps every value through [param curve]. Values from [param in_min] to [param in_max] are scaled to the curve's domain first. Returns this grid.
+			</description>
+		</method>
+		<method name="blur">
+			<return type="FloatGrid" />
+			<param index="0" name="radius" type="int" default="1" />
+			<param index="1" name="passes" type="int" default="1" />
+			<description>
+				Blurs the grid with a box filter that is [code]2 * radius + 1[/code] cells wide, applied in both directions. Several [param passes] approach a Gaussian blur. Edges repeat the border value. Returns this grid.
+			</description>
+		</method>
+		<method name="clamp">
+			<return type="FloatGrid" />
+			<param index="0" name="min" type="float" />
+			<param index="1" name="max" type="float" />
+			<description>
+				Limits every value to the range from [param min] to [param max]. Returns this grid.
+			</description>
+		</method>
+		<method name="copy" qualifiers="const">
+			<return type="FloatGrid" />
+			<description>
+				Returns an independent copy of this grid.
+			</description>
+		</method>
+		<method name="create" qualifiers="static">
+			<return type="FloatGrid" />
+			<param index="0" name="width" type="int" />
+			<param index="1" name="height" type="int" />
+			<param index="2" name="value" type="float" default="0.0" />
+			<description>
+				Creates a grid of [param width] by [param height] cells filled with [param value].
+			</description>
+		</method>
+		<method name="curvature" qualifiers="const">
+			<return type="FloatGrid" />
+			<param index="0" name="cell_size" type="float" default="1.0" />
+			<description>
+				Returns a new grid with the curvature of this grid, treated as a height field. Ridges and peaks are positive, valleys and pits are negative. [param cell_size] is the distance between cells.
+			</description>
+		</method>
+		<method name="divide">
+			<return type="FloatGrid" />
+			<param index="0" name="other" type="Variant" />
+			<description>
+				Divides every value by [param other]. A division by zero gives [code]0[/code]. Returns this grid. See [method add] for the accepted operands.
+			</description>
+		</method>
+		<method name="fill">
+			<return type="FloatGrid" />
+			<param index="0" name="value" type="float" />
+			<description>
+				Sets every value to [param value]. Returns this grid.
+			</description>
+		</method>
+		<method name="from_array" qualifiers="static">
+			<return type="FloatGrid" />
+			<param index="0" name="data" type="PackedFloat32Array" />
+			<param index="1" name="width" type="int" />
+			<param index="2" name="height" type="int" />
+			<description>
+				Creates a grid from [param data], read row by row. The array size must equal [code]width * height[/code].
+			</description>
+		</method>
+		<method name="from_image" qualifiers="static">
+			<return type="FloatGrid" />
+			<param index="0" name="image" type="Image" />
+			<param index="1" name="channel" type="int" default="0" />
+			<description>
+				Creates a grid from one channel of [param image]: [code]0[/code] red, [code]1[/code] green, [code]2[/code] blue, [code]3[/code] alpha. The image must not be compressed.
+			</description>
+		</method>
+		<method name="get_data" qualifiers="const">
+			<return type="PackedFloat32Array" />
+			<description>
+				Returns the values, row by row.
+			</description>
+		</method>
+		<method name="get_height" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of rows.
+			</description>
+		</method>
+		<method name="get_max" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the largest value.
+			</description>
+		</method>
+		<method name="get_mean" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the average value.
+			</description>
+		</method>
+		<method name="get_min" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the smallest value.
+			</description>
+		</method>
+		<method name="get_region" qualifiers="const">
+			<return type="FloatGrid" />
+			<param index="0" name="x" type="int" />
+			<param index="1" name="y" type="int" />
+			<param index="2" name="width" type="int" />
+			<param index="3" name="height" type="int" />
+			<description>
+				Returns a new grid with a copy of a rectangle of cells. The rectangle must lie inside this grid.
+			</description>
+		</method>
+		<method name="get_size" qualifiers="const">
+			<return type="Vector2i" />
+			<description>
+				Returns the width and height.
+			</description>
+		</method>
+		<method name="get_value" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="x" type="int" />
+			<param index="1" name="y" type="int" />
+			<description>
+				Returns the value of one cell.
+			</description>
+		</method>
+		<method name="get_width" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of columns.
+			</description>
+		</method>
+		<method name="lerp">
+			<return type="FloatGrid" />
+			<param index="0" name="other" type="FloatGrid" />
+			<param index="1" name="weight" type="Variant" />
+			<description>
+				Blends every value toward the same cell of [param other]. [param weight] is a number or a [FloatGrid] of the same size, where [code]0[/code] keeps this grid and [code]1[/code] takes [param other]. Returns this grid.
+			</description>
+		</method>
+		<method name="maximum">
+			<return type="FloatGrid" />
+			<param index="0" name="other" type="Variant" />
+			<description>
+				Keeps the larger of each value and [param other]. Returns this grid. See [method add] for the accepted operands.
+			</description>
+		</method>
+		<method name="minimum">
+			<return type="FloatGrid" />
+			<param index="0" name="other" type="Variant" />
+			<description>
+				Keeps the smaller of each value and [param other]. Returns this grid. See [method add] for the accepted operands.
+			</description>
+		</method>
+		<method name="multiply">
+			<return type="FloatGrid" />
+			<param index="0" name="other" type="Variant" />
+			<description>
+				Multiplies every value by [param other]. Returns this grid. See [method add] for the accepted operands.
+			</description>
+		</method>
+		<method name="normalize">
+			<return type="FloatGrid" />
+			<param index="0" name="out_min" type="float" default="0.0" />
+			<param index="1" name="out_max" type="float" default="1.0" />
+			<description>
+				Rescales the values so the smallest becomes [param out_min] and the largest [param out_max]. Returns this grid.
+			</description>
+		</method>
+		<method name="power">
+			<return type="FloatGrid" />
+			<param index="0" name="exponent" type="float" />
+			<description>
+				Raises every value to [param exponent]. Negative values are treated as [code]0[/code]. Returns this grid.
+			</description>
+		</method>
+		<method name="remap">
+			<return type="FloatGrid" />
+			<param index="0" name="in_min" type="float" />
+			<param index="1" name="in_max" type="float" />
+			<param index="2" name="out_min" type="float" />
+			<param index="3" name="out_max" type="float" />
+			<param index="4" name="clamp" type="bool" default="false" />
+			<description>
+				Linearly maps the range from [param in_min] to [param in_max] onto the range from [param out_min] to [param out_max]. If [param clamp] is [code]true[/code], values outside the input range are limited to it. Returns this grid.
+			</description>
+		</method>
+		<method name="resample" qualifiers="const">
+			<return type="FloatGrid" />
+			<param index="0" name="width" type="int" />
+			<param index="1" name="height" type="int" />
+			<description>
+				Returns a new grid of the given size, made by bilinear sampling of this grid. The corners of both grids line up.
+			</description>
+		</method>
+		<method name="sample" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="position" type="Vector2" />
+			<description>
+				Returns the bilinearly interpolated value at [param position], in cell coordinates. Positions outside the grid are clamped to its border.
+			</description>
+		</method>
+		<method name="sample_normalized" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="uv" type="Vector2" />
+			<description>
+				Like [method sample], but [param uv] goes from [code]0[/code] to [code]1[/code] across the grid.
+			</description>
+		</method>
+		<method name="set_data">
+			<return type="void" />
+			<param index="0" name="data" type="PackedFloat32Array" />
+			<description>
+				Replaces all values. The array size must equal [code]width * height[/code].
+			</description>
+		</method>
+		<method name="set_value">
+			<return type="void" />
+			<param index="0" name="x" type="int" />
+			<param index="1" name="y" type="int" />
+			<param index="2" name="value" type="float" />
+			<description>
+				Sets the value of one cell.
+			</description>
+		</method>
+		<method name="slope" qualifiers="const">
+			<return type="FloatGrid" />
+			<param index="0" name="cell_size" type="float" default="1.0" />
+			<param index="1" name="as_degrees" type="bool" default="false" />
+			<description>
+				Returns a new grid with the steepness of this grid, treated as a height field. By default each value is the rise over run, so [code]1[/code] is a 45 degree slope. If [param as_degrees] is [code]true[/code], it is an angle in degrees. [param cell_size] is the distance between cells.
+			</description>
+		</method>
+		<method name="smoothstep">
+			<return type="FloatGrid" />
+			<param index="0" name="edge0" type="float" />
+			<param index="1" name="edge1" type="float" />
+			<description>
+				Applies a smooth step: values at or below [param edge0] become [code]0[/code], values at or above [param edge1] become [code]1[/code], with a smooth blend between. Returns this grid.
+			</description>
+		</method>
+		<method name="subtract">
+			<return type="FloatGrid" />
+			<param index="0" name="other" type="Variant" />
+			<description>
+				Subtracts [param other] from every value. Returns this grid. See [method add] for the accepted operands.
+			</description>
+		</method>
+		<method name="to_image" qualifiers="const">
+			<return type="Image" />
+			<param index="0" name="normalize" type="bool" default="false" />
+			<param index="1" name="format" type="int" enum="Image.Format" default="8" />
+			<description>
+				Returns the grid as an [Image]. [param format] can be [constant Image.FORMAT_RF] (the values as they are) or [constant Image.FORMAT_L8] (values from [code]0[/code] to [code]1[/code] as 8 bit grey). If [param normalize] is [code]true[/code], the values are first rescaled so the smallest is [code]0[/code] and the largest [code]1[/code].
+			</description>
+		</method>
+	</methods>
+</class>
