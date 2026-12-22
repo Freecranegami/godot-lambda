@@ -63,6 +63,7 @@
 #include "scene/main/scene_tree.h"
 #include "scene/resources/animation.h"
 #include "servers/display/display_server.h"
+#include "servers/rendering/rendering_server.h"
 
 // PRIVATE METHODS
 
@@ -592,6 +593,10 @@ void EditorSettings::_load_defaults(Ref<ConfigFile> p_extra_config) {
 	// Inspector
 	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_RANGE, "interface/inspector/max_array_dictionary_items_per_page", 20, "10,100,1")
 	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, "interface/inspector/show_low_level_opentype_features", false, "")
+	// Godot Lambda: the editor was being killed on Android when the inspector rendered several material previews with the
+	// Mobile renderer, so previews start disabled there until the cause is found. They stay on everywhere else.
+	const bool material_previews_default = !(OS::get_singleton()->get_name() == "Android" && RenderingServer::get_singleton() && RenderingServer::get_singleton()->get_current_rendering_method() != "gl_compatibility");
+	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, "interface/inspector/material_previews", material_previews_default, "")
 	EDITOR_SETTING_BASIC(Variant::FLOAT, PROPERTY_HINT_RANGE, "interface/inspector/float_drag_speed", 5.0, "0.1,100,0.01")
 	EDITOR_SETTING_BASIC(Variant::FLOAT, PROPERTY_HINT_RANGE, "interface/inspector/integer_drag_speed", 0.5, "0.1,10,0.01")
 	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, "interface/inspector/nested_color_mode", 0, "Containers & Resources,Resources,External Resources")

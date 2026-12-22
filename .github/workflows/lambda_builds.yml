@@ -162,6 +162,15 @@ jobs:
           cd ../../..
           ls -l bin/android_editor_builds/
 
+      # Print the signing certificate. It must be identical in every build, or Android refuses updates.
+      - name: Show APK signature
+        continue-on-error: true
+        run: |
+          apksigner="$(ls "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/apksigner | sort -V | tail -1)"
+          for apk in bin/android_editor_builds/*.apk; do
+            "$apksigner" verify --print-certs "$apk" | grep -i "SHA-256\|Signer #1 certificate DN"
+          done
+
       - name: Upload APK
         uses: ./.github/actions/upload-artifact
         with:

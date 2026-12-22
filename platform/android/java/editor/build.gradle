@@ -134,7 +134,14 @@ android {
         debug {
             applicationIdSuffix ".debug"
             manifestPlaceholders += [editorBuildSuffix: " (debug)"]
-            signingConfig = signingConfigs.debug
+            // Godot Lambda: the CI builds the debug variant, and the default debug keystore is generated
+            // fresh on every runner, so each build would have a different signature and Android would refuse
+            // to update the installed app. Use the persistent key when it is configured.
+            if (hasReleaseSigningConfigs()) {
+                signingConfig = signingConfigs.release
+            } else {
+                signingConfig = signingConfigs.debug
+            }
         }
 
         benchmark {

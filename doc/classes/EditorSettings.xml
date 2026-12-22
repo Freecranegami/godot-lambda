@@ -1188,6 +1188,9 @@
 		<member name="interface/inspector/integer_drag_speed" type="float" setter="" getter="">
 			Base speed for increasing/decreasing integer values by dragging them in the inspector.
 		</member>
+		<member name="interface/inspector/material_previews" type="bool" setter="" getter="">
+			If [code]true[/code], the inspector draws a preview sphere for materials. On Android this is [code]false[/code] by default when the editor uses the Mobile renderer, because the editor was being closed by the system while previews were drawn. It is [code]true[/code] on other platforms and in the Compatibility renderer.
+		</member>
 		<member name="interface/inspector/max_array_dictionary_items_per_page" type="int" setter="" getter="">
 			The number of [Array] or [Dictionary] items to display on each "page" in the inspector. Higher values allow viewing more values per page, but take more time to load. This increased load time is noticeable when selecting nodes that have array or dictionary properties in the editor.
 		</member>

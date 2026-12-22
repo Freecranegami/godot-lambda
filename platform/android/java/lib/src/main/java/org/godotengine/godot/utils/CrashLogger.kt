@@ -67,7 +67,8 @@ object CrashLogger {
 	private const val PREFS_NAME = "godot_lambda_crash_logger"
 	private const val PREF_LAST_EXIT = "last_exit_timestamp"
 
-	private const val MEMORY_FILE = "last_memory.txt"
+	private fun memoryFileName(pid: Int) = "last_memory_$pid.txt"
+	private fun trimFileName(pid: Int) = "trim_memory_$pid.txt"
 	private const val MEMORY_INTERVAL_MS = 10_000L
 
 	private var installed = false
@@ -93,7 +94,7 @@ object CrashLogger {
 	 * The latest snapshot is overwritten every few seconds, and trim-memory warnings are appended as they happen.
 	 */
 	private fun startMemoryTracking(context: Context) {
-		val file = File(context.filesDir, MEMORY_FILE)
+		val file = File(context.filesDir, memoryFileName(android.os.Process.myPid()))
 		val handler = Handler(Looper.getMainLooper())
 		val tick = object : Runnable {
 			override fun run() {
@@ -109,7 +110,7 @@ object CrashLogger {
 		context.registerComponentCallbacks(object : ComponentCallbacks2 {
 			override fun onTrimMemory(level: Int) {
 				try {
-					File(context.filesDir, "trim_memory.txt").appendText(memorySnapshot(context, "trim level $level"))
+					File(context.filesDir, trimFileName(android.os.Process.myPid())).appendText(memorySnapshot(context, "trim level $level"))
 				} catch (e: Throwable) {
 					// Best effort.
 				}
@@ -120,7 +121,7 @@ object CrashLogger {
 			@Suppress("OVERRIDE_DEPRECATION")
 			override fun onLowMemory() {
 				try {
-					File(context.filesDir, "trim_memory.txt").appendText(memorySnapshot(context, "LOW MEMORY"))
+					File(context.filesDir, trimFileName(android.os.Process.myPid())).appendText(memorySnapshot(context, "LOW MEMORY"))
 				} catch (e: Throwable) {
 					// Best effort.
 				}
@@ -223,10 +224,27 @@ object CrashLogger {
 		}
 
 		try {
+			// Per-process memory notes of runs that ended normally are not needed any more.
+			app.filesDir.listFiles()?.forEach {
+				if ((it.name.startsWith("last_memory_") || it.name.startsWith("trim_memory_")) && System.currentTimeMillis() - it.lastModified() > 86_400_000L) {
+					it.delete()
+				}
+			}
 			reportPreviousExits(app)
 			startMemoryTracking(app)
 		} catch (e: Throwable) {
 			Log.w(TAG, "Unable to read previous process exits", e)
+		}
+	}
+
+	/** The last engine and system messages of one earlier process, so a silent kill can be traced to what ran before it. */
+	private fun logcatForPid(pid: Int): String {
+		return try {
+			val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "--pid=$pid", "-t", "400"))
+			val text = process.inputStream.bufferedReader().readText()
+			"\n--- Last log lines of pid $pid ---\n" + (if (text.isBlank()) "(none kept)\n" else text)
+		} catch (e: Throwable) {
+			""
 		}
 	}
 
@@ -240,14 +258,15 @@ object CrashLogger {
 	}
 
 	/** Memory data recorded before the previous run was killed. A SIGKILL while in the foreground is usually the low-memory killer. */
-	private fun memoryReportForKill(context: Context): String {
-		val last = File(context.filesDir, MEMORY_FILE)
-		val trim = File(context.filesDir, "trim_memory.txt")
+	private fun memoryReportForKill(context: Context, pid: Int): String {
+		val last = File(context.filesDir, memoryFileName(pid))
+		val trim = File(context.filesDir, trimFileName(pid))
 		val text = StringBuilder("\nLast memory snapshot before the process was killed (up to 10 s old):\n")
 		text.append(if (last.exists()) last.readText() else "(none)\n")
 		text.append("\nMemory warnings from the system (newest last):\n")
 		text.append(if (trim.exists()) trim.readLines().takeLast(20).joinToString("\n") + "\n" else "(none)\n")
 		trim.delete()
+		last.delete()
 		return text.toString()
 	}
 
@@ -285,7 +304,8 @@ object CrashLogger {
 				"Process: ${exit.processName} (pid ${exit.pid})\n" +
 				"Importance: ${exit.importance}\n" +
 				"PSS: ${exit.pss} kB, RSS: ${exit.rss} kB\n" +
-				(if (reason == ApplicationExitInfo.REASON_SIGNALED) memoryReportForKill(context) else "")
+				(if (reason == ApplicationExitInfo.REASON_SIGNALED) memoryReportForKill(context, exit.pid) else "") +
+				logcatForPid(exit.pid)
 			File(dir, "${label}_$name.log").writeText(text)
 			// ANR traces are text; native tombstones are protobuf, so keep them as binary.
 			try {
