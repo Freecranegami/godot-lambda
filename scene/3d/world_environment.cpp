@@ -28,6 +28,8 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
+#pragma once
+
 #include "world_environment.h"
 
 #include "core/config/engine.h"
@@ -266,42 +268,6 @@ bool WorldEnvironment::get_drive_lights() const {
 	return drive_lights;
 }
 
-void WorldEnvironment::set_cloud_mode(AtmosphericSkyMaterial::CloudMode p_mode) {
-	cloud_mode = p_mode;
-	_update_sky(0.0);
-}
-
-AtmosphericSkyMaterial::CloudMode WorldEnvironment::get_cloud_mode() const {
-	return cloud_mode;
-}
-
-void WorldEnvironment::set_cloud_height(float p_height) {
-	cloud_height = MAX(p_height, 1.0f);
-	_update_sky(0.0);
-}
-
-float WorldEnvironment::get_cloud_height() const {
-	return cloud_height;
-}
-
-void WorldEnvironment::set_cloud_thickness(float p_thickness) {
-	cloud_thickness = MAX(p_thickness, 1.0f);
-	_update_sky(0.0);
-}
-
-float WorldEnvironment::get_cloud_thickness() const {
-	return cloud_thickness;
-}
-
-void WorldEnvironment::set_cloud_scale(float p_scale) {
-	cloud_scale = MAX(p_scale, 0.01f);
-	_update_sky(0.0);
-}
-
-float WorldEnvironment::get_cloud_scale() const {
-	return cloud_scale;
-}
-
 void WorldEnvironment::set_cloud_wind_speed(float p_speed) {
 	cloud_wind_speed = p_speed;
 }
@@ -338,35 +304,29 @@ float WorldEnvironment::get_cloud_shadow_factor() const {
 	return sun_shadow_factor;
 }
 
-void WorldEnvironment::transition_sky(const Ref<AtmosphericSkyMaterial> &p_target, float p_duration) {
+void WorldEnvironment::transition_to_set(const Variant &p_set, float p_duration) {
 	Ref<AtmosphericSkyMaterial> current = get_sky_material();
 	ERR_FAIL_COND_MSG(current.is_null(), "WorldEnvironment has no AtmosphericSkyMaterial to transition. Assign an Environment whose Sky uses an AtmosphericSkyMaterial.");
-	ERR_FAIL_COND(p_target.is_null());
-	if (p_target == current) {
-		return;
-	}
+	Ref<AtmosphericSkySet> target = current->get_set(p_set);
+	ERR_FAIL_COND_MSG(target.is_null(), "AtmosphericSkyMaterial has no such set. Give an index, a name or an AtmosphericSkySet.");
 	if (p_duration <= 0.0f) {
 		stop_sky_transition();
-		current->copy_params_from(p_target);
+		current->apply_set(target);
 		return;
 	}
-	// Snapshot the current (possibly half-blended) look so an interrupted transition continues smoothly.
-	Ref<AtmosphericSkyMaterial> from;
-	from.instantiate();
-	from->copy_params_from(current);
-	transition_from = from;
-	transition_to = p_target;
+	// Snapshot what is shown now (possibly half-blended) so an interrupted transition continues smoothly.
+	transition_from = current->create_snapshot();
+	transition_to = target;
 	transition_duration = p_duration;
 	transition_time = 0.0f;
 	transitioning = true;
 }
 
-void WorldEnvironment::blend_sky(const Ref<AtmosphericSkyMaterial> &p_from, const Ref<AtmosphericSkyMaterial> &p_to, float p_weight) {
+void WorldEnvironment::blend_sets(const Variant &p_from, const Variant &p_to, float p_weight) {
 	Ref<AtmosphericSkyMaterial> current = get_sky_material();
 	ERR_FAIL_COND_MSG(current.is_null(), "WorldEnvironment has no AtmosphericSkyMaterial to blend. Assign an Environment whose Sky uses an AtmosphericSkyMaterial.");
-	ERR_FAIL_COND(p_from.is_null() || p_to.is_null());
 	stop_sky_transition();
-	current->blend(p_from, p_to, p_weight);
+	current->blend_sets(p_from, p_to, p_weight);
 }
 
 bool WorldEnvironment::is_sky_transitioning() const {
@@ -395,10 +355,21 @@ void WorldEnvironment::_apply_light(DirectionalLight3D *p_light, LightState &r_s
 	}
 	float energy = r_state.base;
 	if (drive_lights) {
-		energy = float(p_material->get_param(p_is_sun ? "sun_light_energy" : "moon_light_energy")) * p_horizon;
-		Color c = p_material->get_param(p_is_sun ? "sun_light_color" : "moon_light_color");
+		const Vector3 dir = p_is_sun ? p_material->get_sun_direction() : p_material->get_moon_direction();
+		const float enabled = float(p_material->get_current_param(p_is_sun ? "sun_enabled" : "moon_enabled"));
+		energy = float(p_material->get_current_param(p_is_sun ? "sun_light_energy" : "moon_light_energy")) * p_horizon * enabled;
+		Color c = p_material->get_current_param(p_is_sun ? "sun_light_color" : "moon_light_color");
 		if (p_light->get_color() != c) {
 			p_light->set_color(c);
+		}
+		if (p_light->is_inside_tree() && dir.length_squared() > 0.0001f) {
+			// Lights shine along -Z, so look away from the sun/moon.
+			const Vector3 up = Math::abs(dir.y) > 0.99f ? Vector3(0, 0, 1) : Vector3(0, 1, 0);
+			Transform3D t = p_light->get_global_transform();
+			t.basis = Basis::looking_at(-dir, up);
+			if (!t.is_equal_approx(p_light->get_global_transform())) {
+				p_light->set_global_transform(t);
+			}
 		}
 	}
 	energy *= p_shadow;
@@ -410,7 +381,7 @@ void WorldEnvironment::_apply_light(DirectionalLight3D *p_light, LightState &r_s
 }
 
 void WorldEnvironment::_update_cloud_plane(const Ref<AtmosphericSkyMaterial> &p_material, const Vector3 &p_sun_direction) {
-	bool want = cloud_mode == AtmosphericSkyMaterial::CLOUDS_FLOATING_PLANE;
+	bool want = p_material->get_cloud_mode() == AtmosphericSkyMaterial::CLOUDS_FLOATING_PLANE;
 	if (!want) {
 		if (cloud_plane) {
 			cloud_plane->set_visible(false);
@@ -448,14 +419,14 @@ void WorldEnvironment::_update_cloud_plane(const Ref<AtmosphericSkyMaterial> &p_
 	Color amb = p_material->get_ambient_tint(sun);
 	Ref<ShaderMaterial> m = cloud_plane_material;
 	m->set_shader_parameter("noise_tex", AtmosphericSkyMaterial::get_noise_texture());
-	m->set_shader_parameter("cloud_coverage", p_material->get_param("cloud_coverage"));
-	m->set_shader_parameter("cloud_density", p_material->get_param("cloud_density"));
-	m->set_shader_parameter("cloud_softness", p_material->get_param("cloud_softness"));
-	m->set_shader_parameter("cloud_color", p_material->get_param("cloud_color"));
-	m->set_shader_parameter("cloud_shadow_color", p_material->get_param("cloud_shadow_color"));
-	m->set_shader_parameter("cloud_height", cloud_height);
-	m->set_shader_parameter("cloud_thickness", cloud_thickness);
-	m->set_shader_parameter("cloud_scale", cloud_scale);
+	m->set_shader_parameter("cloud_coverage", p_material->get_current_param("cloud_coverage"));
+	m->set_shader_parameter("cloud_density", p_material->get_current_param("cloud_density"));
+	m->set_shader_parameter("cloud_softness", p_material->get_current_param("cloud_softness"));
+	m->set_shader_parameter("cloud_color", p_material->get_current_param("cloud_color"));
+	m->set_shader_parameter("cloud_shadow_color", p_material->get_current_param("cloud_shadow_color"));
+	m->set_shader_parameter("cloud_height", p_material->get_cloud_height());
+	m->set_shader_parameter("cloud_thickness", p_material->get_cloud_thickness());
+	m->set_shader_parameter("cloud_scale", p_material->get_cloud_scale());
 	m->set_shader_parameter("cloud_offset", p_material->get_cloud_offset());
 	m->set_shader_parameter("plane_sun_dir", sun.normalized());
 	m->set_shader_parameter("plane_sun_color", Vector3(sun_c.r, sun_c.g, sun_c.b));
@@ -477,29 +448,28 @@ void WorldEnvironment::_update_sky(double p_delta) {
 
 	DirectionalLight3D *sun = get_sun();
 	DirectionalLight3D *moon = get_moon();
-	// Lights shine along their local -Z axis, so the direction towards the light is +Z.
-	Vector3 sun_dir = (sun && sun->is_inside_tree()) ? sun->get_global_transform().basis.get_column(2).normalized() : Vector3();
-	Vector3 moon_dir = (moon && moon->is_inside_tree()) ? moon->get_global_transform().basis.get_column(2).normalized() : Vector3();
-	material->set_sun_direction(sun_dir);
-	material->set_moon_direction(moon_dir);
+	const Vector3 sun_dir = material->get_sun_direction();
+	const Vector3 moon_dir = material->get_moon_direction();
+	const AtmosphericSkyMaterial::CloudMode cloud_mode = material->get_cloud_mode();
 
 	if (transitioning && !editor && transition_from.is_valid() && transition_to.is_valid()) {
 		transition_time += float(p_delta);
 		float t = CLAMP(transition_time / transition_duration, 0.0f, 1.0f);
 		float w = t * t * (3.0f - 2.0f * t);
-		material->blend(transition_from, transition_to, w);
+		material->blend_sets(transition_from, transition_to, w);
 		if (t >= 1.0f) {
+			Ref<AtmosphericSkySet> target = transition_to;
 			stop_sky_transition();
+			material->apply_set(target);
 			emit_signal(SNAME("sky_transition_finished"));
 		}
 	}
 
-	material->set_cloud_layout(cloud_mode, cloud_height, cloud_thickness, cloud_scale);
 	if (!editor && cloud_mode != AtmosphericSkyMaterial::CLOUDS_NONE && p_delta > 0.0) {
 		float a = Math::deg_to_rad(cloud_wind_direction);
 		cloud_offset += Vector2(Math::cos(a), Math::sin(a)) * cloud_wind_speed * float(p_delta);
 		// The noise tiles every 4000 * scale; wrapping on 10 tiles keeps both noise octaves seamless.
-		float wrap = 40000.0f * cloud_scale;
+		float wrap = 40000.0f * material->get_cloud_scale();
 		const float off_x = float(cloud_offset.x);
 		const float off_y = float(cloud_offset.y);
 		cloud_offset = Vector2(off_x - wrap * Math::floor(off_x / wrap), off_y - wrap * Math::floor(off_y / wrap));
@@ -555,14 +525,6 @@ void WorldEnvironment::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_drive_lights", "enabled"), &WorldEnvironment::set_drive_lights);
 	ClassDB::bind_method(D_METHOD("get_drive_lights"), &WorldEnvironment::get_drive_lights);
 
-	ClassDB::bind_method(D_METHOD("set_cloud_mode", "mode"), &WorldEnvironment::set_cloud_mode);
-	ClassDB::bind_method(D_METHOD("get_cloud_mode"), &WorldEnvironment::get_cloud_mode);
-	ClassDB::bind_method(D_METHOD("set_cloud_height", "height"), &WorldEnvironment::set_cloud_height);
-	ClassDB::bind_method(D_METHOD("get_cloud_height"), &WorldEnvironment::get_cloud_height);
-	ClassDB::bind_method(D_METHOD("set_cloud_thickness", "thickness"), &WorldEnvironment::set_cloud_thickness);
-	ClassDB::bind_method(D_METHOD("get_cloud_thickness"), &WorldEnvironment::get_cloud_thickness);
-	ClassDB::bind_method(D_METHOD("set_cloud_scale", "scale"), &WorldEnvironment::set_cloud_scale);
-	ClassDB::bind_method(D_METHOD("get_cloud_scale"), &WorldEnvironment::get_cloud_scale);
 	ClassDB::bind_method(D_METHOD("set_cloud_wind_speed", "speed"), &WorldEnvironment::set_cloud_wind_speed);
 	ClassDB::bind_method(D_METHOD("get_cloud_wind_speed"), &WorldEnvironment::get_cloud_wind_speed);
 	ClassDB::bind_method(D_METHOD("set_cloud_wind_direction", "degrees"), &WorldEnvironment::set_cloud_wind_direction);
@@ -574,8 +536,8 @@ void WorldEnvironment::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_cloud_shadow_factor"), &WorldEnvironment::get_cloud_shadow_factor);
 
 	ClassDB::bind_method(D_METHOD("get_sky_material"), &WorldEnvironment::get_sky_material);
-	ClassDB::bind_method(D_METHOD("transition_sky", "target", "duration"), &WorldEnvironment::transition_sky);
-	ClassDB::bind_method(D_METHOD("blend_sky", "from", "to", "weight"), &WorldEnvironment::blend_sky);
+	ClassDB::bind_method(D_METHOD("transition_to_set", "set", "duration"), &WorldEnvironment::transition_to_set);
+	ClassDB::bind_method(D_METHOD("blend_sets", "from", "to", "weight"), &WorldEnvironment::blend_sets);
 	ClassDB::bind_method(D_METHOD("is_sky_transitioning"), &WorldEnvironment::is_sky_transitioning);
 	ClassDB::bind_method(D_METHOD("stop_sky_transition"), &WorldEnvironment::stop_sky_transition);
 
@@ -585,10 +547,6 @@ void WorldEnvironment::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "drive_lights"), "set_drive_lights", "get_drive_lights");
 
 	ADD_GROUP("Clouds", "cloud_");
-	ADD_PROPERTY(PropertyInfo(Variant::INT, "cloud_mode", PROPERTY_HINT_ENUM, "None,Sky Layer,Floating Plane,Volumetric"), "set_cloud_mode", "get_cloud_mode");
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cloud_height", PROPERTY_HINT_RANGE, "100,20000,1,or_greater,suffix:m"), "set_cloud_height", "get_cloud_height");
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cloud_thickness", PROPERTY_HINT_RANGE, "50,6000,1,or_greater,suffix:m"), "set_cloud_thickness", "get_cloud_thickness");
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cloud_scale", PROPERTY_HINT_RANGE, "0.1,10,0.01,or_greater"), "set_cloud_scale", "get_cloud_scale");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cloud_wind_speed", PROPERTY_HINT_RANGE, "0,500,0.1,or_greater,suffix:m/s"), "set_cloud_wind_speed", "get_cloud_wind_speed");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cloud_wind_direction", PROPERTY_HINT_RANGE, "0,360,0.1,degrees"), "set_cloud_wind_direction", "get_cloud_wind_direction");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "cloud_shadows"), "set_cloud_shadows", "get_cloud_shadows");

@@ -62,10 +62,6 @@ class WorldEnvironment : public Node {
 	ObjectID moon_id;
 	bool drive_lights = false;
 
-	AtmosphericSkyMaterial::CloudMode cloud_mode = AtmosphericSkyMaterial::CLOUDS_NONE;
-	float cloud_height = 2500.0f;
-	float cloud_thickness = 900.0f;
-	float cloud_scale = 1.0f;
 	float cloud_wind_speed = 8.0f;
 	float cloud_wind_direction = 0.0f;
 	bool cloud_shadows = false;
@@ -79,8 +75,8 @@ class WorldEnvironment : public Node {
 	bool transitioning = false;
 	float transition_time = 0.0f;
 	float transition_duration = 0.0f;
-	Ref<AtmosphericSkyMaterial> transition_from;
-	Ref<AtmosphericSkyMaterial> transition_to;
+	Ref<AtmosphericSkySet> transition_from;
+	Ref<AtmosphericSkySet> transition_to;
 
 	MeshInstance3D *cloud_plane = nullptr;
 	Ref<ShaderMaterial> cloud_plane_material;
@@ -101,14 +97,6 @@ public:
 	void set_drive_lights(bool p_enabled);
 	bool get_drive_lights() const;
 
-	void set_cloud_mode(AtmosphericSkyMaterial::CloudMode p_mode);
-	AtmosphericSkyMaterial::CloudMode get_cloud_mode() const;
-	void set_cloud_height(float p_height);
-	float get_cloud_height() const;
-	void set_cloud_thickness(float p_thickness);
-	float get_cloud_thickness() const;
-	void set_cloud_scale(float p_scale);
-	float get_cloud_scale() const;
 	void set_cloud_wind_speed(float p_speed);
 	float get_cloud_wind_speed() const;
 	void set_cloud_wind_direction(float p_degrees);
@@ -120,8 +108,8 @@ public:
 	float get_cloud_shadow_factor() const;
 
 	Ref<AtmosphericSkyMaterial> get_sky_material() const;
-	void transition_sky(const Ref<AtmosphericSkyMaterial> &p_target, float p_duration);
-	void blend_sky(const Ref<AtmosphericSkyMaterial> &p_from, const Ref<AtmosphericSkyMaterial> &p_to, float p_weight);
+	void transition_to_set(const Variant &p_set, float p_duration);
+	void blend_sets(const Variant &p_from, const Variant &p_to, float p_weight);
 	bool is_sky_transitioning() const;
 	void stop_sky_transition();
 

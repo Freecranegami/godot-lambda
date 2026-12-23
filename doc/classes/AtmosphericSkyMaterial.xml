@@ -1,33 +1,52 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <class name="AtmosphericSkyMaterial" inherits="Material" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
 	<brief_description>
-		A sky material with scattering, sun, moon phases, stars, twilight and clouds, designed to be blended smoothly in code.
+		A sky material made of sets (complete looks) that can be switched or blended smoothly in code.
 	</brief_description>
 	<description>
-		The [AtmosphericSkyMaterial] draws a sky from physically motivated Rayleigh and Mie scattering. It adds a sun disc, a moon disc with phases derived from the angle between sun and moon, procedural stars that fade in at night, twilight glow, a ground color, and optional clouds. It is a separate material that exists next to [PhysicalSkyMaterial] and [ProceduralSkyMaterial]; those are not affected.
-		No time of day is built in. The sun and the moon follow two [DirectionalLight3D] nodes assigned in [member WorldEnvironment.sun] and [member WorldEnvironment.moon] (or the first two directional lights that use the sky, when none are assigned). Rotate those lights from your own script to create a day/night cycle.
-		All appearance parameters (colors, scattering strength, star brightness, cloud coverage and so on) are plain [float] and [Color] values that are shown in the inspector and can be read and written with [method get_param] and [method set_param]. Because they can be interpolated, several [AtmosphericSkyMaterial] resources can be used as presets (for example "clear noon", "sunset", "storm") and blended with [method blend], or with [method WorldEnvironment.transition_sky] for an automatic smooth transition.
-		Clouds are configured on the [WorldEnvironment] node (mode, height, thickness, scale, wind and shadows). The material only holds how the clouds look ([code]cloud_coverage[/code], [code]cloud_density[/code], [code]cloud_softness[/code], [code]cloud_color[/code], [code]cloud_shadow_color[/code]).
+		The [AtmosphericSkyMaterial] draws a sky with a gradient, optional physical scattering, a sun, a moon with phases, procedural stars, horizon glow and three kinds of clouds. It is a separate material that exists next to [PhysicalSkyMaterial] and [ProceduralSkyMaterial]; those are not affected.
+		The look is stored in [b]sets[/b] ([AtmosphericSkySet]). Press [b]Add set[/b] in the inspector to create [code]Set1[/code], [code]Set2[/code] and so on. Each set chooses its own colors, whether the sun, the moon and the stars exist, how many stars there are, and where the sun and the moon are. In the editor the sky shows the set you edited last. In a running game it shows the first set until a script says otherwise. Use [method WorldEnvironment.transition_to_set] for a smooth change, or [method blend_sets] to drive a blend yourself.
+		The cloud type ([member cloud_mode]) is chosen on the material and is shared by all sets. How the clouds look (coverage, color, height and so on) is stored per set so it can change smoothly.
+		No time of day is built in. Wind, cloud shadows and the sun and moon lights are handled by [WorldEnvironment].
 		[b]Note:[/b] The sky shader uses [code]TIME[/code] for star twinkling, so with [member Sky.process_mode] set to automatic the sky radiance is updated every frame. This keeps ambient light and reflections in sync with transitions. Clouds are not rendered into the radiance map, they only darken it according to the cloud coverage.
-		[b]Parameters:[/b] [code]sky_tint[/code], [code]rayleigh_strength[/code], [code]mie_strength[/code], [code]mie_anisotropy[/code], [code]haze[/code], [code]twilight_strength[/code], [code]ground_color[/code], [code]exposure[/code], [code]sun_intensity[/code], [code]sun_color[/code], [code]sun_disk_size[/code], [code]sun_light_energy[/code], [code]sun_light_color[/code], [code]moon_intensity[/code], [code]moon_color[/code], [code]moon_disk_size[/code], [code]moon_light_energy[/code], [code]moon_light_color[/code], [code]night_color[/code], [code]star_intensity[/code], [code]cloud_coverage[/code], [code]cloud_density[/code], [code]cloud_softness[/code], [code]cloud_color[/code], [code]cloud_shadow_color[/code]. The [code]sun_light_*[/code] and [code]moon_light_*[/code] values are not used by the sky itself, they are applied to the sun and moon lights when [member WorldEnvironment.drive_lights] is enabled.
 	</description>
 	<tutorials>
 	</tutorials>
 	<methods>
-		<method name="blend">
-			<return type="void" />
-			<param index="0" name="from" type="AtmosphericSkyMaterial" />
-			<param index="1" name="to" type="AtmosphericSkyMaterial" />
-			<param index="2" name="weight" type="float" />
+		<method name="add_set">
+			<return type="AtmosphericSkySet" />
+			<param index="0" name="name" type="String" default="&quot;&quot;" />
 			<description>
-				Sets every appearance parameter of this material to the interpolation between [param from] and [param to]. A [param weight] of [code]0.0[/code] gives [param from], and [code]1.0[/code] gives [param to]. This is the building block for scripted time of day systems: drive [param weight] from your own clock.
+				Adds a new set and returns it. The new set starts as a copy of what is shown now. If [param name] is empty, the next free name such as [code]Set2[/code] is used.
 			</description>
 		</method>
-		<method name="copy_params_from">
+		<method name="apply_set">
 			<return type="void" />
-			<param index="0" name="other" type="AtmosphericSkyMaterial" />
+			<param index="0" name="set" type="Variant" />
 			<description>
-				Copies all appearance parameters from [param other] into this material.
+				Shows [param set] without any blending. A set can be given by index, by name or as an [AtmosphericSkySet].
+			</description>
+		</method>
+		<method name="blend_sets">
+			<return type="void" />
+			<param index="0" name="from" type="Variant" />
+			<param index="1" name="to" type="Variant" />
+			<param index="2" name="weight" type="float" />
+			<description>
+				Shows the interpolation between two sets. A [param weight] of [code]0.0[/code] gives [param from] and [code]1.0[/code] gives [param to]. Drive [param weight] from your own clock for a time of day. Sets can be given by index, by name or as an [AtmosphericSkySet].
+			</description>
+		</method>
+		<method name="create_snapshot" qualifiers="const">
+			<return type="AtmosphericSkySet" />
+			<description>
+				Returns a new set that holds exactly what is shown now, including any blend in progress. It is not added to the material.
+			</description>
+		</method>
+		<method name="find_set" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="name" type="String" />
+			<description>
+				Returns the index of the set called [param name], or [code]-1[/code] if there is none.
 			</description>
 		</method>
 		<method name="get_cloud_cover" qualifiers="const">
@@ -37,39 +56,73 @@
 				Returns how much of the light coming from [param direction] (a direction pointing at the sun, the moon or any point in the sky) is blocked by clouds, between [code]0.0[/code] and [code]1.0[/code]. Uses the same noise as the sky shader, so it matches what is visible. Returns [code]0.0[/code] when clouds are disabled or the direction points at or below the horizon.
 			</description>
 		</method>
+		<method name="get_cloud_height" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the cloud height of what is shown now, in meters.
+			</description>
+		</method>
 		<method name="get_cloud_offset" qualifiers="const">
 			<return type="Vector2" />
 			<description>
 				Returns the cloud scroll offset set with [method set_cloud_offset].
 			</description>
 		</method>
-		<method name="get_moon_direction" qualifiers="const">
-			<return type="Vector3" />
+		<method name="get_cloud_scale" qualifiers="const">
+			<return type="float" />
 			<description>
-				Returns the direction towards the moon set with [method set_moon_direction].
+				Returns the cloud scale of what is shown now.
 			</description>
 		</method>
-		<method name="get_param" qualifiers="const">
+		<method name="get_cloud_thickness" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the cloud thickness of what is shown now, in meters.
+			</description>
+		</method>
+		<method name="get_current_param" qualifiers="const">
 			<return type="Variant" />
 			<param index="0" name="name" type="StringName" />
 			<description>
-				Returns the value of the appearance parameter [param name]. See the class description for the list of parameters.
+				Returns the value of the parameter [param name] as currently shown, after blending. See [AtmosphericSkySet] for the list of parameters.
+			</description>
+		</method>
+		<method name="get_moon_direction" qualifiers="const">
+			<return type="Vector3" />
+			<description>
+				Returns the direction towards the moon as currently shown.
+			</description>
+		</method>
+		<method name="get_set" qualifiers="const">
+			<return type="AtmosphericSkySet" />
+			<param index="0" name="set" type="Variant" />
+			<description>
+				Returns a set given by index, by name or as an [AtmosphericSkySet] that belongs to this material. Returns [code]null[/code] if there is none.
+			</description>
+		</method>
+		<method name="get_set_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of sets.
+			</description>
+		</method>
+		<method name="get_set_names" qualifiers="const">
+			<return type="PackedStringArray" />
+			<description>
+				Returns the names of all sets, in order.
 			</description>
 		</method>
 		<method name="get_sun_direction" qualifiers="const">
 			<return type="Vector3" />
 			<description>
-				Returns the direction towards the sun set with [method set_sun_direction].
+				Returns the direction towards the sun as currently shown.
 			</description>
 		</method>
-		<method name="set_cloud_layout">
+		<method name="remove_set">
 			<return type="void" />
-			<param index="0" name="mode" type="int" enum="AtmosphericSkyMaterial.CloudMode" />
-			<param index="1" name="height" type="float" />
-			<param index="2" name="thickness" type="float" />
-			<param index="3" name="scale" type="float" />
+			<param index="0" name="set" type="Variant" />
 			<description>
-				Sets how clouds are rendered. [WorldEnvironment] calls this every frame from its [code]cloud_*[/code] properties, so you only need it when using the material without a [WorldEnvironment]. The floating plane mode needs a [WorldEnvironment].
+				Removes a set given by index, by name or as an [AtmosphericSkySet]. The last remaining set cannot be removed.
 			</description>
 		</method>
 		<method name="set_cloud_offset">
@@ -79,29 +132,12 @@
 				Sets the cloud scroll offset in meters. [WorldEnvironment] advances it from its wind settings.
 			</description>
 		</method>
-		<method name="set_moon_direction">
-			<return type="void" />
-			<param index="0" name="direction" type="Vector3" />
-			<description>
-				Sets the direction towards the moon. A zero vector makes the sky use the second directional light that has its sky mode enabled instead. [WorldEnvironment] sets this from [member WorldEnvironment.moon].
-			</description>
-		</method>
-		<method name="set_param">
-			<return type="void" />
-			<param index="0" name="name" type="StringName" />
-			<param index="1" name="value" type="Variant" />
-			<description>
-				Sets the appearance parameter [param name] to [param value]. See the class description for the list of parameters.
-			</description>
-		</method>
-		<method name="set_sun_direction">
-			<return type="void" />
-			<param index="0" name="direction" type="Vector3" />
-			<description>
-				Sets the direction towards the sun. A zero vector makes the sky use the first directional light that has its sky mode enabled instead. [WorldEnvironment] sets this from [member WorldEnvironment.sun].
-			</description>
-		</method>
 	</methods>
+	<members>
+		<member name="cloud_mode" type="int" setter="set_cloud_mode" getter="get_cloud_mode" enum="AtmosphericSkyMaterial.CloudMode" default="1">
+			How clouds are drawn. See [enum CloudMode]. Shared by all sets.
+		</member>
+	</members>
 	<constants>
 		<constant name="CLOUDS_NONE" value="0" enum="CloudMode">
 			No clouds are drawn.

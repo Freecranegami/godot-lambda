@@ -7,12 +7,12 @@
 		The [WorldEnvironment] node is used to configure the default [Environment] for the scene.
 		The parameters defined in the [WorldEnvironment] can be overridden by an [Environment] node set on the current [Camera3D]. Additionally, only one [WorldEnvironment] may be instantiated in a given scene at a time.
 		The [WorldEnvironment] allows the user to specify default lighting parameters (e.g. ambient lighting), various post-processing effects (e.g. SSAO, DOF, Tonemapping), and how to draw the background (e.g. solid color, skybox). Usually, these are added in order to improve the realism/color balance of the scene.
-		If the [Environment]'s [Sky] uses an [AtmosphericSkyMaterial], this node also manages the sun and moon lights ([member sun], [member moon]), the cloud settings ([member cloud_mode] and related properties), cloud shadows, and smooth transitions between skies ([method transition_sky], [method blend_sky]). Other sky materials are not affected.
+		If the [Environment]'s [Sky] uses an [AtmosphericSkyMaterial], this node also manages the sun and moon lights ([member sun], [member moon]), cloud wind and cloud shadows, and smooth transitions between the sets of the sky ([method transition_to_set], [method blend_sets]). Other sky materials are not affected.
 		[codeblock]
-		# Switch to another sky smoothly over 20 seconds.
-		$WorldEnvironment.transition_sky(sunset_sky, 20.0)
+		# Change to the set named "Sunset" over 20 seconds.
+		$WorldEnvironment.transition_to_set("Sunset", 20.0)
 		# Or drive it yourself from a clock.
-		$WorldEnvironment.blend_sky(noon_sky, sunset_sky, time_of_day_fraction)
+		$WorldEnvironment.blend_sets("Noon", "Sunset", time_of_day_fraction)
 		[/codeblock]
 	</description>
 	<tutorials>
@@ -21,13 +21,13 @@
 		<link title="Third Person Shooter (TPS) Demo">https://store.godotengine.org/asset/godot-foundation/third-person-shooter-demo/</link>
 	</tutorials>
 	<methods>
-		<method name="blend_sky">
+		<method name="blend_sets">
 			<return type="void" />
-			<param index="0" name="from" type="AtmosphericSkyMaterial" />
-			<param index="1" name="to" type="AtmosphericSkyMaterial" />
+			<param index="0" name="from" type="Variant" />
+			<param index="1" name="to" type="Variant" />
 			<param index="2" name="weight" type="float" />
 			<description>
-				Sets the current [AtmosphericSkyMaterial] to the interpolation between [param from] and [param to], where [param weight] is between [code]0.0[/code] and [code]1.0[/code]. Cancels any running [method transition_sky]. Use this to drive a time of day from your own script.
+				Shows the interpolation between two sets of the [AtmosphericSkyMaterial], where [param weight] is between [code]0.0[/code] and [code]1.0[/code]. A set can be given by index, by name or as an [AtmosphericSkySet]. Cancels any running [method transition_to_set]. Use this to drive a time of day from your own script.
 			</description>
 		</method>
 		<method name="get_cloud_shadow_factor" qualifiers="const">
@@ -45,22 +45,22 @@
 		<method name="is_sky_transitioning" qualifiers="const">
 			<return type="bool" />
 			<description>
-				Returns [code]true[/code] while a transition started with [method transition_sky] is running.
+				Returns [code]true[/code] while a transition started with [method transition_to_set] is running.
 			</description>
 		</method>
 		<method name="stop_sky_transition">
 			<return type="void" />
 			<description>
-				Stops a running [method transition_sky], leaving the sky at its current blended look.
+				Stops a running [method transition_to_set], leaving the sky at its current blended look.
 			</description>
 		</method>
-		<method name="transition_sky">
+		<method name="transition_to_set">
 			<return type="void" />
-			<param index="0" name="target" type="AtmosphericSkyMaterial" />
+			<param index="0" name="set" type="Variant" />
 			<param index="1" name="duration" type="float" />
 			<description>
-				Smoothly changes the current sky towards the look of [param target] over [param duration] seconds, starting from whatever the sky looks like now. Calling it again during a transition continues smoothly from the current look. The [param target] is read every frame, so changing it while the transition runs is allowed. Emits [signal sky_transition_finished] at the end. A [param duration] of [code]0[/code] or less applies [param target] immediately.
-				Only parameters of the [AtmosphericSkyMaterial] are blended. Cloud settings on this node are not.
+				Smoothly changes the sky towards [param set] over [param duration] seconds, starting from whatever the sky looks like now. The set can be given by index, by name or as an [AtmosphericSkySet]. Calling it again during a transition continues smoothly from the current look. Emits [signal sky_transition_finished] at the end. A [param duration] of [code]0[/code] or less applies the set immediately.
+				Only the values stored in the sets are blended. The cloud mode of the material changes at once.
 			</description>
 		</method>
 	</methods>
@@ -68,24 +68,12 @@
 		<member name="camera_attributes" type="CameraAttributes" setter="set_camera_attributes" getter="get_camera_attributes">
 			The default [CameraAttributes] resource to use if none set on the [Camera3D].
 		</member>
-		<member name="cloud_height" type="float" setter="set_cloud_height" getter="get_cloud_height" default="2500.0">
-			Height of the clouds above the camera (sky layer, volumetric) or above the world origin (floating plane), in meters.
-		</member>
-		<member name="cloud_mode" type="int" setter="set_cloud_mode" getter="get_cloud_mode" enum="AtmosphericSkyMaterial.CloudMode" default="0">
-			How clouds are rendered when the sky uses an [AtmosphericSkyMaterial]. See [enum AtmosphericSkyMaterial.CloudMode].
-		</member>
-		<member name="cloud_scale" type="float" setter="set_cloud_scale" getter="get_cloud_scale" default="1.0">
-			Size of the cloud features. Larger values make larger, more spread out clouds.
-		</member>
 		<member name="cloud_shadow_strength" type="float" setter="set_cloud_shadow_strength" getter="get_cloud_shadow_strength" default="0.7">
 			How much the sun and moon lights are dimmed when fully covered by clouds, when [member cloud_shadows] is enabled.
 		</member>
 		<member name="cloud_shadows" type="bool" setter="set_cloud_shadows" getter="get_cloud_shadows" default="false">
 			If [code]true[/code], the [member sun] and [member moon] lights are dimmed smoothly while clouds cover them, so the whole scene gets darker when a cloud passes over the sun.
 			[b]Note:[/b] This dims the light globally. It does not project moving cloud shadows onto the ground.
-		</member>
-		<member name="cloud_thickness" type="float" setter="set_cloud_thickness" getter="get_cloud_thickness" default="900.0">
-			Thickness of the cloud slab in meters. Used by the volumetric mode.
 		</member>
 		<member name="cloud_wind_direction" type="float" setter="set_cloud_wind_direction" getter="get_cloud_wind_direction" default="0.0">
 			Direction the clouds move towards, in degrees on the horizontal plane. Clouds only move in the running game.
@@ -97,22 +85,22 @@
 			The default [Compositor] resource to use if none set on the [Camera3D].
 		</member>
 		<member name="drive_lights" type="bool" setter="set_drive_lights" getter="get_drive_lights" default="false">
-			If [code]true[/code], the [member sun] and [member moon] lights take their energy and color from the [AtmosphericSkyMaterial] parameters [code]sun_light_energy[/code], [code]sun_light_color[/code], [code]moon_light_energy[/code] and [code]moon_light_color[/code], and fade out smoothly when they go below the horizon. This makes lighting follow sky transitions. Only applies in the running game.
+			If [code]true[/code], the [member sun] and [member moon] lights follow the sky. Their direction, energy and color come from the sun and moon of the current [AtmosphericSkySet], and they fade out when they go below the horizon or are turned off in the set. This makes lighting follow sky transitions. Only applies in the running game.
 		</member>
 		<member name="environment" type="Environment" setter="set_environment" getter="get_environment">
 			The [Environment] resource used by this [WorldEnvironment], defining the default properties.
 		</member>
 		<member name="moon" type="DirectionalLight3D" setter="set_moon" getter="get_moon">
-			The [DirectionalLight3D] that represents the moon. Its direction places the moon in an [AtmosphericSkyMaterial]. The moon phase follows the angle between the sun and the moon.
+			The [DirectionalLight3D] that represents the moon. Moved by [member drive_lights] to where the moon is in the sky.
 		</member>
 		<member name="sun" type="DirectionalLight3D" setter="set_sun" getter="get_sun">
-			The [DirectionalLight3D] that represents the sun. Its direction places the sun in an [AtmosphericSkyMaterial]. Rotate this light from your own script to create a time of day.
+			The [DirectionalLight3D] that represents the sun. Moved by [member drive_lights] to where the sun is in the sky.
 		</member>
 	</members>
 	<signals>
 		<signal name="sky_transition_finished">
 			<description>
-				Emitted when a transition started with [method transition_sky] has finished.
+				Emitted when a transition started with [method transition_to_set] has finished.
 			</description>
 		</signal>
 	</signals>

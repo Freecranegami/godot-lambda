@@ -31,12 +31,14 @@
 #pragma once
 
 #include "core/templates/rid.h"
+#include "scene/resources/3d/atmospheric_sky_set.h"
 #include "scene/resources/image_texture.h"
 #include "scene/resources/material.h"
 
-// A sky material with a physically motivated day/night cycle look (Rayleigh + Mie scattering, sun, moon with
-// phases, stars, twilight) and three cloud renderers. Appearance parameters are plain float/Color values so two
-// materials can be blended smoothly (see `blend()`), which is what makes scripted time-of-day systems easy.
+// A sky material made of several sets (AtmosphericSkySet). Each set is a complete look: sky colors, sun, moon, stars
+// and clouds. One set is shown at a time, or two are blended, which is what makes smooth sky changes possible from
+// script. In the editor the set that was edited last is shown. In a running game the first set is shown until a
+// script says otherwise.
 class AtmosphericSkyMaterial : public Material {
 	GDCLASS(AtmosphericSkyMaterial, Material);
 
@@ -48,73 +50,66 @@ public:
 		CLOUDS_VOLUMETRIC,
 	};
 
-	enum ParamType {
-		PARAM_FLOAT,
-		PARAM_COLOR,
-	};
-
-	struct ParamInfo {
-		const char *name;
-		ParamType type;
-		float def[3]; // Float uses def[0]; Color uses RGB.
-		float min;
-		float max;
-		float step;
-		bool in_shader; // False for values only consumed by WorldEnvironment (light energies/colors).
-		const char *group; // Non-null starts a new inspector group before this parameter.
-	};
-
 private:
 	static Mutex shader_mutex;
 	static RID shader_rid;
 	static void _ensure_shader();
 
-	static const ParamInfo param_infos[];
-	static const int param_count;
-	Vector<Variant> values;
+	Vector<Ref<AtmosphericSkySet>> sets;
+	bool has_auto_set = false; // The untouched set created with the material. Dropped when sets are loaded.
+	int last_edited = 0;
+	Vector<String> set_names; // Names the property list was last built with.
 
-	mutable bool shader_set = false;
+	// What is shown: the sets of the explicit blend if there is one, otherwise the default set (see above).
+	bool explicit_blend = false;
+	Ref<AtmosphericSkySet> shown_a;
+	Ref<AtmosphericSkySet> shown_b;
+	float shown_weight = 0.0f;
 
-	CloudMode cloud_mode = CLOUDS_NONE;
-	float cloud_height = 2500.0f;
-	float cloud_thickness = 900.0f;
-	float cloud_scale = 1.0f;
+	Vector<Variant> current; // The values being shown, after blending.
+	Vector<Variant> pushed;
+	CloudMode cloud_mode = CLOUDS_SKY_LAYER;
 	Vector2 cloud_offset;
-	Vector3 sun_direction;
-	Vector3 moon_direction;
+	mutable bool shader_set = false;
+	bool pushing_ready = false;
 
-	int _find_param(const StringName &p_name) const;
-	void _push_param(int p_index);
-	float _get_float(const char *p_name) const;
-	Color _get_color(const char *p_name) const;
-	void _push_celestial();
+	void _apply();
+	void _push();
+	void _connect_set(const Ref<AtmosphericSkySet> &p_set);
+	void _disconnect_set(const Ref<AtmosphericSkySet> &p_set);
+	void _on_set_changed(uint64_t p_id);
+	int _index_of(const Ref<AtmosphericSkySet> &p_set) const;
+	String _unique_name(const String &p_wanted, const Ref<AtmosphericSkySet> &p_ignore) const;
+	void _add_set_button();
+	Ref<AtmosphericSkySet> _resolve(const Variant &p_set) const;
 
 protected:
 	static void _bind_methods();
 	bool _set(const StringName &p_name, const Variant &p_value);
 	bool _get(const StringName &p_name, Variant &r_ret) const;
 	void _get_property_list(List<PropertyInfo> *p_list) const;
-	bool _property_can_revert(const StringName &p_name) const;
-	bool _property_get_revert(const StringName &p_name, Variant &r_property) const;
 
 public:
-	// Parameter access by name (all appearance parameters, see the class reference).
-	void set_param(const StringName &p_name, const Variant &p_value);
-	Variant get_param(const StringName &p_name) const;
-
-	// Copies all appearance parameters from another AtmosphericSkyMaterial.
-	void copy_params_from(const Ref<AtmosphericSkyMaterial> &p_other);
-	// Sets every parameter to the interpolation between `p_from` and `p_to`.
-	void blend(const Ref<AtmosphericSkyMaterial> &p_from, const Ref<AtmosphericSkyMaterial> &p_to, float p_weight);
-
-	// Runtime state (not saved). Zero direction means "use the sky's LIGHT0/LIGHT1 lights".
-	void set_sun_direction(const Vector3 &p_direction);
-	Vector3 get_sun_direction() const;
-	void set_moon_direction(const Vector3 &p_direction);
-	Vector3 get_moon_direction() const;
-
-	void set_cloud_layout(CloudMode p_mode, float p_height, float p_thickness, float p_scale);
+	void set_cloud_mode(CloudMode p_mode);
 	CloudMode get_cloud_mode() const;
+
+	// Sets.
+	Ref<AtmosphericSkySet> add_set(const String &p_name = String());
+	void remove_set(const Variant &p_set);
+	int get_set_count() const;
+	Ref<AtmosphericSkySet> get_set(const Variant &p_set) const;
+	int find_set(const String &p_name) const;
+	PackedStringArray get_set_names() const;
+
+	// Showing sets. A set can be given as an index, a name or the set itself.
+	void apply_set(const Variant &p_set);
+	void blend_sets(const Variant &p_from, const Variant &p_to, float p_weight);
+	Ref<AtmosphericSkySet> create_snapshot() const;
+
+	// Values being shown right now (after blending).
+	Variant get_current_param(const StringName &p_name) const;
+	Vector3 get_sun_direction() const;
+	Vector3 get_moon_direction() const;
 	float get_cloud_height() const;
 	float get_cloud_thickness() const;
 	float get_cloud_scale() const;

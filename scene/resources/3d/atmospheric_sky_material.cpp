@@ -28,8 +28,11 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
+#pragma once
+
 #include "atmospheric_sky_material.h"
 
+#include "core/config/engine.h"
 #include "core/object/class_db.h"
 #include "core/version.h"
 #include "servers/rendering/rendering_server.h"
@@ -91,30 +94,46 @@ static const char *SKY_SHADER_CODE = R"(
 
 shader_type sky;
 
-uniform vec4 sky_tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform vec4 sky_top_color : source_color = vec4(0.2, 0.4, 0.78, 1.0);
+uniform vec4 sky_horizon_color : source_color = vec4(0.62, 0.76, 0.92, 1.0);
+uniform float horizon_curve = 0.5;
+uniform vec4 ground_color : source_color = vec4(0.2, 0.18, 0.16, 1.0);
+uniform float scattering_mix = 0.25;
 uniform float rayleigh_strength = 1.0;
 uniform float mie_strength = 1.0;
-uniform float mie_anisotropy = 0.76;
 uniform float haze = 1.0;
-uniform float sun_intensity = 30.0;
-uniform vec4 sun_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
-uniform float sun_disk_size = 1.5;
-uniform float moon_intensity = 1.0;
-uniform vec4 moon_color : source_color = vec4(0.85, 0.9, 1.0, 1.0);
-uniform float moon_disk_size = 2.5;
-uniform vec4 night_color : source_color = vec4(0.08, 0.11, 0.22, 1.0);
-uniform float star_intensity = 1.0;
-uniform float twilight_strength = 1.0;
-uniform vec4 ground_color : source_color = vec4(0.18, 0.16, 0.14, 1.0);
 uniform float exposure = 1.0;
+
+uniform float sun_enabled = 1.0;
+uniform vec3 sun_direction = vec3(0.35, 0.65, 0.25);
+uniform vec4 sun_color : source_color = vec4(1.0, 0.96, 0.88, 1.0);
+uniform float sun_intensity = 30.0;
+uniform float sun_disk_size = 1.5;
+uniform float sun_glow_strength = 0.5;
+uniform float sun_glow_size = 1.0;
+
+uniform float horizon_glow_strength = 0.0;
+uniform vec4 horizon_glow_color : source_color = vec4(1.0, 0.45, 0.2, 1.0);
+uniform float horizon_glow_width = 0.25;
+
+uniform float moon_enabled = 0.0;
+uniform vec3 moon_direction = vec3(-0.5, 0.5, -0.5);
+uniform float moon_phase = 0.45;
+uniform vec4 moon_color : source_color = vec4(0.85, 0.9, 1.0, 1.0);
+uniform float moon_intensity = 1.0;
+uniform float moon_disk_size = 2.5;
+
+uniform float star_probability = 0.0;
+uniform float star_brightness = 1.0;
+uniform float star_size = 1.0;
+
 uniform float cloud_mode = 0.0;
-uniform vec4 sun_direction_override = vec4(0.0);
-uniform vec4 moon_direction_override = vec4(0.0);
 @CLOUD_COMMON@
 const vec3 BETA_R = vec3(5.8e-6, 13.5e-6, 33.1e-6);
 const float H_R = 8000.0;
 const float BETA_M = 21.0e-6;
 const float H_M = 1200.0;
+const float MIE_G = 0.76;
 
 float airmass(float c) {
 	c = clamp(c, 0.0, 1.0);
@@ -138,6 +157,7 @@ vec3 sun_transmittance(vec3 sun_d) {
 	return exp(-tau);
 }
 
+// Physically motivated scattering, added on top of the colors chosen for the set.
 vec3 sky_scatter(vec3 vd, vec3 sun_d, float cos_sun) {
 	float up = max(vd.y, 0.0);
 	float am = airmass(up);
@@ -149,9 +169,9 @@ vec3 sky_scatter(vec3 vd, vec3 sun_d, float cos_sun) {
 	vec3 lt = pow(sun_transmittance(sun_d), vec3(k));
 	float day = smoothstep(-0.18, 0.04, sun_d.y);
 	float ph_r = 0.0596831 * (1.0 + cos_sun * cos_sun);
-	float ph_m = hg(cos_sun, mie_anisotropy);
+	float ph_m = hg(cos_sun, MIE_G);
 	vec3 scat = (tau_r * ph_r + tau_m * ph_m) * (vec3(1.0) - exp(-ext)) / max(ext, vec3(0.0001));
-	return sun_intensity * sun_color.rgb * lt * scat * day * sky_tint.rgb;
+	return sun_intensity * sun_color.rgb * lt * scat * day;
 }
 
 vec3 star_field(vec3 d, float time) {
@@ -159,10 +179,10 @@ vec3 star_field(vec3 d, float time) {
 	vec3 id = floor(sp);
 	vec3 f = fract(sp) - 0.5;
 	float h = hash13(id);
-	float present = step(0.93, h);
+	float present = step(1.0 - star_probability, h);
 	vec3 off = (vec3(hash13(id + 17.3), hash13(id + 41.7), hash13(id + 83.1)) - 0.5) * 0.5;
 	float mag = hash13(id + 5.9);
-	float s = present * smoothstep(0.17, 0.0, length(f - off)) * (0.25 + 1.5 * mag * mag);
+	float s = present * smoothstep(0.17 * star_size, 0.0, length(f - off)) * (0.25 + 1.5 * mag * mag);
 	s *= 0.75 + 0.25 * sin(time * (2.0 + mag * 3.0) + h * 60.0);
 	return s * mix(vec3(1.0, 0.85, 0.7), vec3(0.7, 0.8, 1.0), fract(h * 91.7));
 }
@@ -205,51 +225,42 @@ vec4 cloud_volume(vec3 d, float lod, vec3 sun_d, vec3 sun_c, vec3 amb, float jit
 
 void sky() {
 	vec3 d = EYEDIR;
-	vec3 sun_d = vec3(0.35, 0.65, 0.25);
-	if (sun_direction_override.w > 0.5) {
-		sun_d = sun_direction_override.xyz;
-	} else if (LIGHT0_ENABLED) {
-		sun_d = LIGHT0_DIRECTION;
-	}
-	sun_d = normalize(sun_d);
-	vec3 moon_d = -sun_d;
-	if (moon_direction_override.w > 0.5) {
-		moon_d = moon_direction_override.xyz;
-	} else if (LIGHT1_ENABLED) {
-		moon_d = LIGHT1_DIRECTION;
-	}
-	moon_d = normalize(moon_d);
+	vec3 sun_d = normalize(sun_direction);
+	vec3 moon_d = normalize(moon_direction);
 
 	vec3 vd = normalize(vec3(d.x, max(d.y, 0.0), d.z) + vec3(0.00001, 0.0, 0.0));
+	float up = clamp(d.y, 0.0, 1.0);
 	float cos_sun = dot(vd, sun_d);
-	vec3 col = sky_scatter(vd, sun_d, cos_sun);
 
-	// Twilight glow along the horizon around the sun's azimuth.
-	float twi = smoothstep(-0.28, -0.02, sun_d.y) * (1.0 - smoothstep(0.02, 0.2, sun_d.y));
+	// Base colors of the set, plus scattering light while the sun is on.
+	vec3 col = mix(sky_horizon_color.rgb, sky_top_color.rgb, pow(up, horizon_curve));
+	col += sky_scatter(vd, sun_d, cos_sun) * scattering_mix * sun_enabled;
+
+	// Glow around the sun and along the horizon below it.
+	float cs = max(dot(d, sun_d), 0.0);
+	col += sun_color.rgb * sun_glow_strength * (pow(cs, 48.0 / sun_glow_size) + 0.25 * pow(cs, 6.0 / sun_glow_size)) * sun_enabled;
 	vec2 saz = normalize(sun_d.xz + vec2(0.0001));
 	vec2 vaz = normalize(vd.xz + vec2(0.0001));
 	float az = max(dot(saz, vaz), 0.0);
-	float band = exp(-vd.y * mix(9.0, 5.0, az));
-	vec3 tcol = mix(vec3(1.0, 0.38, 0.1), vec3(0.5, 0.18, 0.55), 1.0 - smoothstep(-0.16, 0.0, sun_d.y));
-	col += tcol * band * (0.15 + 0.85 * az * az) * twi * twilight_strength * 1.2 * sun_intensity / 30.0;
+	float band = exp(-vd.y / max(horizon_glow_width, 0.01));
+	col += horizon_glow_color.rgb * band * (0.2 + 0.8 * az * az) * horizon_glow_strength;
 
-	// Night sky glow and moon halo.
-	float night = 1.0 - smoothstep(-0.22, 0.02, sun_d.y);
-	float moon_up = smoothstep(-0.1, 0.1, moon_d.y);
-	col += night_color.rgb * (1.0 + 2.0 * exp(-vd.y * 5.0)) * night;
+	// Moon halo.
 	float cm = dot(vd, moon_d);
-	col += moon_color.rgb * moon_intensity * 0.05 * pow(max(cm, 0.0), 40.0) * moon_up;
+	col += moon_color.rgb * moon_intensity * 0.05 * pow(max(cm, 0.0), 40.0) * moon_enabled;
 
-	vec3 sun_c = sun_color.rgb * sun_transmittance(sun_d) * sun_intensity * 0.08 * smoothstep(-0.18, 0.04, sun_d.y);
-	vec3 amb = sky_scatter(vec3(0.0, 1.0, 0.0), sun_d, sun_d.y) * 1.2 + night_color.rgb * night + moon_color.rgb * moon_intensity * 0.02 * moon_up;
+	float sun_up = smoothstep(-0.18, 0.04, sun_d.y);
+	vec3 sun_c = sun_color.rgb * sun_transmittance(sun_d) * sun_intensity * 0.08 * sun_up * sun_enabled;
+	vec3 amb = mix(sky_top_color.rgb, sky_horizon_color.rgb, 0.35) + sky_scatter(vec3(0.0, 1.0, 0.0), sun_d, sun_d.y) * scattering_mix * sun_enabled * 1.2 + moon_color.rgb * moon_intensity * 0.02 * moon_enabled;
 
 	if (d.y > 0.0) {
 		float above = smoothstep(0.0, 0.02, d.y);
 
-		// Stars fade in once the sun is well below the horizon.
-		float star_vis = (1.0 - smoothstep(-0.25, -0.05, sun_d.y)) * smoothstep(0.0, 0.2, d.y);
-		if (star_vis > 0.0 && star_intensity > 0.0) {
-			col += star_field(d, TIME) * star_intensity * 3.0 * star_vis;
+		// Stars. They are hidden by a bright sky, so a daytime set can keep them without showing them.
+		if (star_probability > 0.0 && star_brightness > 0.0) {
+			float lum = dot(col, vec3(0.3, 0.6, 0.1));
+			float dark = 1.0 - clamp(lum * 3.0, 0.0, 1.0);
+			col += star_field(d, TIME) * star_brightness * 3.0 * smoothstep(0.0, 0.2, d.y) * dark;
 		}
 
 		// Sun disc with limb darkening.
@@ -258,10 +269,10 @@ void sky() {
 		if (rs < 1.0) {
 			float mu = sqrt(max(1.0 - rs * rs, 0.0));
 			float limb = 1.0 - 0.6 * (1.0 - mu);
-			col += sun_color.rgb * sun_transmittance(sun_d) * sun_intensity * 8.0 * limb * (1.0 - smoothstep(0.85, 1.0, rs)) * smoothstep(-0.18, 0.04, sun_d.y) * above;
+			col += sun_color.rgb * sun_transmittance(sun_d) * sun_intensity * 8.0 * limb * (1.0 - smoothstep(0.85, 1.0, rs)) * above * sun_enabled;
 		}
 
-		// Moon disc with a phase derived from the angle between sun and moon.
+		// Moon disc with the chosen phase (0 new, 0.5 full).
 		float mr = 0.0045 * moon_disk_size;
 		float rm = sqrt(max(2.0 * (1.0 - dot(d, moon_d)), 0.0)) / max(mr, 0.00001);
 		if (rm < 1.0) {
@@ -270,15 +281,16 @@ void sky() {
 			vec2 pm = vec2(dot(d, right), dot(d, upv)) / max(mr, 0.00001);
 			float z = sqrt(max(1.0 - dot(pm, pm), 0.0));
 			vec3 n = right * pm.x + upv * pm.y - moon_d * z;
-			float lit = smoothstep(-0.04, 0.12, dot(n, sun_d));
+			float pa = moon_phase * 6.2831853;
+			vec3 moon_light = -moon_d * (-cos(pa)) + right * sin(pa);
+			float lit = smoothstep(-0.04, 0.12, dot(n, normalize(moon_light)));
 			float maria = texture(noise_tex, pm * 0.2 + 0.5).r;
 			float tex = mix(0.55, 1.0, smoothstep(0.35, 0.7, maria));
-			col += moon_color.rgb * moon_intensity * 3.0 * tex * (0.04 + 0.96 * lit) * (1.0 - smoothstep(0.9, 1.0, rm)) * above;
+			col += moon_color.rgb * moon_intensity * 3.0 * tex * (0.04 + 0.96 * lit) * (1.0 - smoothstep(0.9, 1.0, rm)) * above * moon_enabled;
 		}
 	} else {
-		// Ground: lit by the sun and sky, fading from the horizon colour.
-		float day = smoothstep(-0.18, 0.04, sun_d.y);
-		vec3 g = ground_color.rgb * (col * 0.35 + sun_transmittance(sun_d) * sun_intensity * 0.035 * max(sun_d.y, 0.0) * day);
+		// Ground: lit by the sun and the sky, fading from the horizon colour.
+		vec3 g = ground_color.rgb * (sky_horizon_color.rgb * 0.5 + sun_c * max(sun_d.y, 0.0) * 0.45);
 		col = mix(col, g, 1.0 - smoothstep(-0.06, 0.0, d.y));
 	}
 
@@ -344,36 +356,6 @@ void fragment() {
 	ALPHA = c.a * fade;
 }
 )";
-
-// Parameter table: appearance values that can be blended between two materials.
-const AtmosphericSkyMaterial::ParamInfo AtmosphericSkyMaterial::param_infos[] = {
-	{ "sky_tint", PARAM_COLOR, { 1.0f, 1.0f, 1.0f }, 0, 0, 0, true, "Atmosphere" },
-	{ "rayleigh_strength", PARAM_FLOAT, { 1.0f }, 0.0f, 4.0f, 0.01f, true, nullptr },
-	{ "mie_strength", PARAM_FLOAT, { 1.0f }, 0.0f, 8.0f, 0.01f, true, nullptr },
-	{ "mie_anisotropy", PARAM_FLOAT, { 0.76f }, 0.0f, 0.99f, 0.01f, true, nullptr },
-	{ "haze", PARAM_FLOAT, { 1.0f }, 0.0f, 10.0f, 0.01f, true, nullptr },
-	{ "twilight_strength", PARAM_FLOAT, { 1.0f }, 0.0f, 4.0f, 0.01f, true, nullptr },
-	{ "ground_color", PARAM_COLOR, { 0.18f, 0.16f, 0.14f }, 0, 0, 0, true, nullptr },
-	{ "exposure", PARAM_FLOAT, { 1.0f }, 0.0f, 16.0f, 0.01f, true, nullptr },
-	{ "sun_intensity", PARAM_FLOAT, { 30.0f }, 0.0f, 200.0f, 0.1f, true, "Sun" },
-	{ "sun_color", PARAM_COLOR, { 1.0f, 1.0f, 1.0f }, 0, 0, 0, true, nullptr },
-	{ "sun_disk_size", PARAM_FLOAT, { 1.5f }, 0.0f, 10.0f, 0.01f, true, nullptr },
-	{ "sun_light_energy", PARAM_FLOAT, { 1.0f }, 0.0f, 16.0f, 0.01f, false, nullptr },
-	{ "sun_light_color", PARAM_COLOR, { 1.0f, 1.0f, 1.0f }, 0, 0, 0, false, nullptr },
-	{ "moon_intensity", PARAM_FLOAT, { 1.0f }, 0.0f, 20.0f, 0.01f, true, "Moon" },
-	{ "moon_color", PARAM_COLOR, { 0.85f, 0.9f, 1.0f }, 0, 0, 0, true, nullptr },
-	{ "moon_disk_size", PARAM_FLOAT, { 2.5f }, 0.0f, 10.0f, 0.01f, true, nullptr },
-	{ "moon_light_energy", PARAM_FLOAT, { 0.15f }, 0.0f, 16.0f, 0.01f, false, nullptr },
-	{ "moon_light_color", PARAM_COLOR, { 0.7f, 0.8f, 1.0f }, 0, 0, 0, false, nullptr },
-	{ "night_color", PARAM_COLOR, { 0.08f, 0.11f, 0.22f }, 0, 0, 0, true, "Night" },
-	{ "star_intensity", PARAM_FLOAT, { 1.0f }, 0.0f, 10.0f, 0.01f, true, nullptr },
-	{ "cloud_coverage", PARAM_FLOAT, { 0.5f }, 0.0f, 1.0f, 0.01f, true, "Clouds" },
-	{ "cloud_density", PARAM_FLOAT, { 1.0f }, 0.0f, 4.0f, 0.01f, true, nullptr },
-	{ "cloud_softness", PARAM_FLOAT, { 0.5f }, 0.0f, 1.0f, 0.01f, true, nullptr },
-	{ "cloud_color", PARAM_COLOR, { 1.0f, 1.0f, 1.0f }, 0, 0, 0, true, nullptr },
-	{ "cloud_shadow_color", PARAM_COLOR, { 0.55f, 0.6f, 0.7f }, 0, 0, 0, true, nullptr },
-};
-const int AtmosphericSkyMaterial::param_count = sizeof(AtmosphericSkyMaterial::param_infos) / sizeof(AtmosphericSkyMaterial::ParamInfo);
 
 Mutex AtmosphericSkyMaterial::shader_mutex;
 RID AtmosphericSkyMaterial::shader_rid;
@@ -534,206 +516,355 @@ void AtmosphericSkyMaterial::cleanup_shader() {
 	cloud_noise_data.ready = false;
 }
 
-int AtmosphericSkyMaterial::_find_param(const StringName &p_name) const {
-	for (int i = 0; i < param_count; i++) {
-		if (p_name == StringName(param_infos[i].name)) {
+///////////////////////////////////////////////////////////////////////////////
+// Sets
+
+int AtmosphericSkyMaterial::_index_of(const Ref<AtmosphericSkySet> &p_set) const {
+	for (int i = 0; i < sets.size(); i++) {
+		if (sets[i] == p_set) {
 			return i;
 		}
 	}
 	return -1;
 }
 
-void AtmosphericSkyMaterial::_push_param(int p_index) {
-	if (!param_infos[p_index].in_shader) {
+String AtmosphericSkyMaterial::_unique_name(const String &p_wanted, const Ref<AtmosphericSkySet> &p_ignore) const {
+	String base = p_wanted.strip_edges();
+	if (base.is_empty()) {
+		base = "Set";
+	}
+	// Names are used in property paths, so keep them simple.
+	base = base.replace("/", "_");
+	String name = base;
+	int n = 2;
+	while (true) {
+		bool used = false;
+		for (const Ref<AtmosphericSkySet> &s : sets) {
+			if (s != p_ignore && s->get_name() == name) {
+				used = true;
+				break;
+			}
+		}
+		if (!used) {
+			return name;
+		}
+		name = base + "_" + itos(n++);
+	}
+}
+
+void AtmosphericSkyMaterial::_connect_set(const Ref<AtmosphericSkySet> &p_set) {
+	p_set->connect_changed(callable_mp(this, &AtmosphericSkyMaterial::_on_set_changed).bind((uint64_t)p_set->get_instance_id()));
+}
+
+void AtmosphericSkyMaterial::_disconnect_set(const Ref<AtmosphericSkySet> &p_set) {
+	const Callable c = callable_mp(this, &AtmosphericSkyMaterial::_on_set_changed).bind((uint64_t)p_set->get_instance_id());
+	if (p_set->is_connected(CoreStringName(changed), c)) {
+		p_set->disconnect_changed(c);
+	}
+}
+
+void AtmosphericSkyMaterial::_on_set_changed(uint64_t p_id) {
+	Ref<AtmosphericSkySet> s = Object::cast_to<AtmosphericSkySet>(ObjectDB::get_instance(ObjectID(p_id)));
+	if (s.is_null()) {
 		return;
 	}
-	RS::get_singleton()->material_set_param(_get_material(), StringName(param_infos[p_index].name), values[p_index]);
+	const int idx = _index_of(s);
+	if (idx < 0) {
+		return;
+	}
+	has_auto_set = false;
+	last_edited = idx;
+
+	// A renamed set changes its property path, so the inspector has to rebuild its list.
+	const String wanted = _unique_name(s->get_name(), s);
+	if (wanted != s->get_name()) {
+		s->set_name(wanted); // Emits "changed" again, which lands back here with a unique name.
+		return;
+	}
+	if (set_names.size() != sets.size() || set_names[idx] != s->get_name()) {
+		set_names.clear();
+		for (const Ref<AtmosphericSkySet> &o : sets) {
+			set_names.push_back(o->get_name());
+		}
+		notify_property_list_changed();
+	}
+	_apply();
+	emit_changed();
 }
 
-float AtmosphericSkyMaterial::_get_float(const char *p_name) const {
-	int i = _find_param(StringName(p_name));
-	return i >= 0 ? float(values[i]) : 0.0f;
+Ref<AtmosphericSkySet> AtmosphericSkyMaterial::_resolve(const Variant &p_set) const {
+	switch (p_set.get_type()) {
+		case Variant::OBJECT: {
+			Ref<AtmosphericSkySet> r = p_set;
+			ERR_FAIL_COND_V_MSG(r.is_null(), Ref<AtmosphericSkySet>(), "Expected an AtmosphericSkySet, a set index or a set name.");
+			return r;
+		}
+		case Variant::INT:
+		case Variant::FLOAT: {
+			const int i = p_set;
+			ERR_FAIL_INDEX_V_MSG(i, sets.size(), Ref<AtmosphericSkySet>(), vformat("Set index %d is out of range.", i));
+			return sets[i];
+		}
+		case Variant::STRING:
+		case Variant::STRING_NAME: {
+			const int i = find_set(p_set);
+			ERR_FAIL_COND_V_MSG(i < 0, Ref<AtmosphericSkySet>(), vformat("There is no set named '%s'.", String(p_set)));
+			return sets[i];
+		}
+		default:
+			ERR_FAIL_V_MSG(Ref<AtmosphericSkySet>(), "Expected an AtmosphericSkySet, a set index or a set name.");
+	}
 }
 
-Color AtmosphericSkyMaterial::_get_color(const char *p_name) const {
-	int i = _find_param(StringName(p_name));
-	return i >= 0 ? Color(values[i]) : Color();
+Ref<AtmosphericSkySet> AtmosphericSkyMaterial::add_set(const String &p_name) {
+	Ref<AtmosphericSkySet> s;
+	s.instantiate();
+	// A new set starts as a copy of what is shown now, which makes it easy to author a variation.
+	s->set_values(current);
+	String wanted = p_name;
+	if (wanted.is_empty()) {
+		int n = sets.size() + 1;
+		wanted = "Set" + itos(n);
+		while (find_set(wanted) >= 0) {
+			n++;
+			wanted = "Set" + itos(n);
+		}
+	}
+	s->set_name(_unique_name(wanted, Ref<AtmosphericSkySet>()));
+	sets.push_back(s);
+	set_names.push_back(s->get_name());
+	_connect_set(s);
+	has_auto_set = false;
+	last_edited = sets.size() - 1;
+	notify_property_list_changed();
+	_apply();
+	emit_changed();
+	return s;
+}
+
+void AtmosphericSkyMaterial::remove_set(const Variant &p_set) {
+	Ref<AtmosphericSkySet> s = _resolve(p_set);
+	ERR_FAIL_COND(s.is_null());
+	const int idx = _index_of(s);
+	ERR_FAIL_COND_MSG(idx < 0, "That set does not belong to this material.");
+	_disconnect_set(s);
+	sets.remove_at(idx);
+	set_names.remove_at(idx);
+	has_auto_set = false;
+	last_edited = CLAMP(last_edited, 0, MAX(sets.size() - 1, 0));
+	if (shown_a == s || shown_b == s) {
+		explicit_blend = false;
+		shown_a.unref();
+		shown_b.unref();
+	}
+	notify_property_list_changed();
+	_apply();
+	emit_changed();
+}
+
+int AtmosphericSkyMaterial::get_set_count() const {
+	return sets.size();
+}
+
+Ref<AtmosphericSkySet> AtmosphericSkyMaterial::get_set(const Variant &p_set) const {
+	return _resolve(p_set);
+}
+
+int AtmosphericSkyMaterial::find_set(const String &p_name) const {
+	for (int i = 0; i < sets.size(); i++) {
+		if (sets[i]->get_name() == p_name) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+PackedStringArray AtmosphericSkyMaterial::get_set_names() const {
+	PackedStringArray names;
+	for (const Ref<AtmosphericSkySet> &s : sets) {
+		names.push_back(s->get_name());
+	}
+	return names;
+}
+
+void AtmosphericSkyMaterial::apply_set(const Variant &p_set) {
+	blend_sets(p_set, p_set, 0.0f);
+}
+
+void AtmosphericSkyMaterial::blend_sets(const Variant &p_from, const Variant &p_to, float p_weight) {
+	Ref<AtmosphericSkySet> a = _resolve(p_from);
+	Ref<AtmosphericSkySet> b = _resolve(p_to);
+	ERR_FAIL_COND(a.is_null() || b.is_null());
+	explicit_blend = true;
+	shown_a = a;
+	shown_b = b;
+	shown_weight = CLAMP(p_weight, 0.0f, 1.0f);
+	_apply();
+}
+
+Ref<AtmosphericSkySet> AtmosphericSkyMaterial::create_snapshot() const {
+	Ref<AtmosphericSkySet> s;
+	s.instantiate();
+	s->set_values(current);
+	return s;
+}
+
+void AtmosphericSkyMaterial::_add_set_button() {
+	add_set();
 }
 
 bool AtmosphericSkyMaterial::_set(const StringName &p_name, const Variant &p_value) {
-	int i = _find_param(p_name);
-	if (i < 0) {
+	const String name = p_name;
+	if (!name.begins_with("sets/") || name == "sets/add_set") {
 		return false;
 	}
-	set_param(p_name, p_value);
+	const String set_name = name.substr(5);
+	Ref<AtmosphericSkySet> value = p_value;
+	if (has_auto_set) {
+		// Sets are being loaded: the untouched set made by the constructor is not part of the saved data.
+		for (const Ref<AtmosphericSkySet> &s : sets) {
+			_disconnect_set(s);
+		}
+		sets.clear();
+		set_names.clear();
+		has_auto_set = false;
+	}
+	const int existing = find_set(set_name);
+	if (value.is_null()) {
+		if (existing >= 0) {
+			remove_set(existing);
+		}
+		return true;
+	}
+	value->set_name(set_name);
+	if (existing >= 0) {
+		if (sets[existing] == value) {
+			return true;
+		}
+		_disconnect_set(sets[existing]);
+		sets.write[existing] = value;
+	} else {
+		sets.push_back(value);
+		set_names.push_back(set_name);
+	}
+	_connect_set(value);
+	_apply();
 	return true;
 }
 
 bool AtmosphericSkyMaterial::_get(const StringName &p_name, Variant &r_ret) const {
-	int i = _find_param(p_name);
+	const String name = p_name;
+	if (!name.begins_with("sets/")) {
+		return false;
+	}
+	if (name == "sets/add_set") {
+		r_ret = callable_mp(const_cast<AtmosphericSkyMaterial *>(this), &AtmosphericSkyMaterial::_add_set_button);
+		return true;
+	}
+	const int i = find_set(name.substr(5));
 	if (i < 0) {
 		return false;
 	}
-	r_ret = values[i];
+	r_ret = sets[i];
 	return true;
 }
 
 void AtmosphericSkyMaterial::_get_property_list(List<PropertyInfo> *p_list) const {
-	for (int i = 0; i < param_count; i++) {
-		const ParamInfo &info = param_infos[i];
-		if (info.group) {
-			p_list->push_back(PropertyInfo(Variant::NIL, info.group, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_GROUP));
-		}
-		if (info.type == PARAM_FLOAT) {
-			p_list->push_back(PropertyInfo(Variant::FLOAT, info.name, PROPERTY_HINT_RANGE, vformat("%s,%s,%s,or_greater", info.min, info.max, info.step)));
-		} else {
-			p_list->push_back(PropertyInfo(Variant::COLOR, info.name, PROPERTY_HINT_COLOR_NO_ALPHA));
-		}
+	p_list->push_back(PropertyInfo(Variant::NIL, "Sets", PROPERTY_HINT_NONE, "sets/", PROPERTY_USAGE_GROUP));
+	p_list->push_back(PropertyInfo(Variant::CALLABLE, "sets/add_set", PROPERTY_HINT_TOOL_BUTTON, "Add set,Add", PROPERTY_USAGE_EDITOR));
+	for (const Ref<AtmosphericSkySet> &s : sets) {
+		p_list->push_back(PropertyInfo(Variant::OBJECT, "sets/" + s->get_name(), PROPERTY_HINT_RESOURCE_TYPE, "AtmosphericSkySet", PROPERTY_USAGE_DEFAULT));
 	}
 }
 
-bool AtmosphericSkyMaterial::_property_can_revert(const StringName &p_name) const {
-	return _find_param(p_name) >= 0;
-}
+///////////////////////////////////////////////////////////////////////////////
+// Showing a set
 
-bool AtmosphericSkyMaterial::_property_get_revert(const StringName &p_name, Variant &r_property) const {
-	int i = _find_param(p_name);
-	if (i < 0) {
-		return false;
-	}
-	const ParamInfo &info = param_infos[i];
-	if (info.type == PARAM_FLOAT) {
-		r_property = info.def[0];
+void AtmosphericSkyMaterial::_apply() {
+	Ref<AtmosphericSkySet> a;
+	Ref<AtmosphericSkySet> b;
+	float w = 0.0f;
+	if (explicit_blend && shown_a.is_valid() && shown_b.is_valid()) {
+		a = shown_a;
+		b = shown_b;
+		w = shown_weight;
+	} else if (sets.is_empty()) {
+		a.instantiate();
+		b = a;
 	} else {
-		r_property = Color(info.def[0], info.def[1], info.def[2]);
+		const int idx = Engine::get_singleton()->is_editor_hint() ? CLAMP(last_edited, 0, sets.size() - 1) : 0;
+		a = sets[idx];
+		b = a;
 	}
-	return true;
-}
-
-void AtmosphericSkyMaterial::set_param(const StringName &p_name, const Variant &p_value) {
-	int i = _find_param(p_name);
-	ERR_FAIL_COND_MSG(i < 0, vformat("AtmosphericSkyMaterial has no parameter named '%s'.", String(p_name)));
-	Variant v;
-	if (param_infos[i].type == PARAM_FLOAT) {
-		v = float(p_value);
+	if (a == b || w <= 0.0f) {
+		current = a->get_values();
+	} else if (w >= 1.0f) {
+		current = b->get_values();
 	} else {
-		Color c = p_value;
-		c.a = 1.0f;
-		v = c;
+		AtmosphericSkySet::blend_values(a->get_values(), b->get_values(), w, current);
 	}
-	if (values[i] == v) {
-		return;
-	}
-	values.write[i] = v;
-	_push_param(i);
-	emit_changed();
+	_push();
 }
 
-Variant AtmosphericSkyMaterial::get_param(const StringName &p_name) const {
-	int i = _find_param(p_name);
-	ERR_FAIL_COND_V_MSG(i < 0, Variant(), vformat("AtmosphericSkyMaterial has no parameter named '%s'.", String(p_name)));
-	return values[i];
-}
-
-void AtmosphericSkyMaterial::copy_params_from(const Ref<AtmosphericSkyMaterial> &p_other) {
-	ERR_FAIL_COND(p_other.is_null());
-	for (int i = 0; i < param_count; i++) {
-		if (values[i] != p_other->values[i]) {
-			values.write[i] = p_other->values[i];
-			_push_param(i);
-		}
-	}
-	emit_changed();
-}
-
-void AtmosphericSkyMaterial::blend(const Ref<AtmosphericSkyMaterial> &p_from, const Ref<AtmosphericSkyMaterial> &p_to, float p_weight) {
-	ERR_FAIL_COND(p_from.is_null() || p_to.is_null());
-	float w = CLAMP(p_weight, 0.0f, 1.0f);
-	for (int i = 0; i < param_count; i++) {
-		Variant v;
-		if (param_infos[i].type == PARAM_FLOAT) {
-			v = Math::lerp(float(p_from->values[i]), float(p_to->values[i]), w);
-		} else {
-			Color a = p_from->values[i];
-			Color b = p_to->values[i];
-			v = a.lerp(b, w);
-		}
-		if (values[i] != v) {
-			values.write[i] = v;
-			_push_param(i);
-		}
-	}
-	emit_changed();
-}
-
-void AtmosphericSkyMaterial::_push_celestial() {
+void AtmosphericSkyMaterial::_push() {
 	RS *rs = RS::get_singleton();
-	bool sun_set = sun_direction.length_squared() > 0.0001f;
-	bool moon_set = moon_direction.length_squared() > 0.0001f;
-	Vector3 s = sun_set ? sun_direction.normalized() : Vector3();
-	Vector3 m = moon_set ? moon_direction.normalized() : Vector3();
-	rs->material_set_param(_get_material(), "sun_direction_override", Vector4(s.x, s.y, s.z, sun_set ? 1.0f : 0.0f));
-	rs->material_set_param(_get_material(), "moon_direction_override", Vector4(m.x, m.y, m.z, moon_set ? 1.0f : 0.0f));
+	const RID m = _get_material();
+	for (int i = 0; i < AtmosphericSkySet::param_count; i++) {
+		if (!AtmosphericSkySet::param_infos[i].in_shader) {
+			continue;
+		}
+		if (pushed[i] != current[i]) {
+			pushed.write[i] = current[i];
+			rs->material_set_param(m, StringName(AtmosphericSkySet::param_infos[i].name), current[i]);
+		}
+	}
+	rs->material_set_param(m, "sun_direction", get_sun_direction());
+	rs->material_set_param(m, "moon_direction", get_moon_direction());
+	// Roughly one star per cell that the sky crosses in the star shader.
+	rs->material_set_param(m, "star_probability", CLAMP(AtmosphericSkySet::value_float(current, "star_count") / 150000.0f, 0.0f, 1.0f));
+	rs->material_set_param(m, "cloud_mode", float(int(cloud_mode)));
 }
 
-void AtmosphericSkyMaterial::set_sun_direction(const Vector3 &p_direction) {
-	if (sun_direction.is_equal_approx(p_direction)) {
+void AtmosphericSkyMaterial::set_cloud_mode(CloudMode p_mode) {
+	if (cloud_mode == p_mode) {
 		return;
 	}
-	sun_direction = p_direction;
-	_push_celestial();
-}
-
-Vector3 AtmosphericSkyMaterial::get_sun_direction() const {
-	return sun_direction;
-}
-
-void AtmosphericSkyMaterial::set_moon_direction(const Vector3 &p_direction) {
-	if (moon_direction.is_equal_approx(p_direction)) {
-		return;
-	}
-	moon_direction = p_direction;
-	_push_celestial();
-}
-
-Vector3 AtmosphericSkyMaterial::get_moon_direction() const {
-	return moon_direction;
-}
-
-void AtmosphericSkyMaterial::set_cloud_layout(CloudMode p_mode, float p_height, float p_thickness, float p_scale) {
-	RS *rs = RS::get_singleton();
-	if (cloud_mode != p_mode) {
-		cloud_mode = p_mode;
-		rs->material_set_param(_get_material(), "cloud_mode", float(int(cloud_mode)));
-	}
-	if (cloud_height != p_height) {
-		cloud_height = p_height;
-		rs->material_set_param(_get_material(), "cloud_height", cloud_height);
-	}
-	if (cloud_thickness != p_thickness) {
-		cloud_thickness = p_thickness;
-		rs->material_set_param(_get_material(), "cloud_thickness", cloud_thickness);
-	}
-	if (cloud_scale != p_scale) {
-		cloud_scale = p_scale;
-		rs->material_set_param(_get_material(), "cloud_scale", cloud_scale);
-	}
+	cloud_mode = p_mode;
+	RS::get_singleton()->material_set_param(_get_material(), "cloud_mode", float(int(cloud_mode)));
+	emit_changed();
 }
 
 AtmosphericSkyMaterial::CloudMode AtmosphericSkyMaterial::get_cloud_mode() const {
 	return cloud_mode;
 }
 
+Variant AtmosphericSkyMaterial::get_current_param(const StringName &p_name) const {
+	const int i = AtmosphericSkySet::find_param(p_name);
+	ERR_FAIL_COND_V_MSG(i < 0, Variant(), vformat("There is no sky parameter named '%s'.", String(p_name)));
+	if (AtmosphericSkySet::param_infos[i].type == AtmosphericSkySet::PARAM_BOOL) {
+		return float(current[i]) > 0.5f;
+	}
+	return current[i];
+}
+
+Vector3 AtmosphericSkyMaterial::get_sun_direction() const {
+	return AtmosphericSkySet::direction_from_angles(AtmosphericSkySet::value_float(current, "sun_azimuth"), AtmosphericSkySet::value_float(current, "sun_elevation"));
+}
+
+Vector3 AtmosphericSkyMaterial::get_moon_direction() const {
+	return AtmosphericSkySet::direction_from_angles(AtmosphericSkySet::value_float(current, "moon_azimuth"), AtmosphericSkySet::value_float(current, "moon_elevation"));
+}
+
 float AtmosphericSkyMaterial::get_cloud_height() const {
-	return cloud_height;
+	return AtmosphericSkySet::value_float(current, "cloud_height");
 }
 
 float AtmosphericSkyMaterial::get_cloud_thickness() const {
-	return cloud_thickness;
+	return AtmosphericSkySet::value_float(current, "cloud_thickness");
 }
 
 float AtmosphericSkyMaterial::get_cloud_scale() const {
-	return cloud_scale;
+	return AtmosphericSkySet::value_float(current, "cloud_scale");
 }
 
 void AtmosphericSkyMaterial::set_cloud_offset(const Vector2 &p_offset) {
@@ -756,12 +887,15 @@ float AtmosphericSkyMaterial::get_cloud_cover(const Vector3 &p_direction) const 
 	if (d.y < 0.03f) {
 		return 0.0f;
 	}
-	float coverage = _get_float("cloud_coverage");
+	const float coverage = AtmosphericSkySet::value_float(current, "cloud_coverage");
 	if (coverage < 0.01f) {
 		return 0.0f;
 	}
-	float density = _get_float("cloud_density");
-	float softness = _get_float("cloud_softness");
+	const float density = AtmosphericSkySet::value_float(current, "cloud_density");
+	const float softness = AtmosphericSkySet::value_float(current, "cloud_softness");
+	const float cloud_height = get_cloud_height();
+	const float cloud_thickness = get_cloud_thickness();
+	const float cloud_scale = get_cloud_scale();
 	_ensure_noise();
 
 	// Mirrors `cloud_noise` / `cloud_shape` in the shader code above (mip level 0).
@@ -802,23 +936,22 @@ float AtmosphericSkyMaterial::get_cloud_cover(const Vector3 &p_direction) const 
 Color AtmosphericSkyMaterial::get_sun_light_tint(const Vector3 &p_sun_direction) const {
 	Vector3 s = p_sun_direction.length_squared() > 0.0001f ? p_sun_direction.normalized() : Vector3(0, 1, 0);
 	float am = _airmass(MAX(s.y, 0.0f));
-	float rs = _get_float("rayleigh_strength");
-	float tau_m = 21.0e-6f * 1200.0f * _get_float("haze") * _get_float("mie_strength") * am;
+	float rs = AtmosphericSkySet::value_float(current, "rayleigh_strength");
+	float tau_m = 21.0e-6f * 1200.0f * AtmosphericSkySet::value_float(current, "haze") * AtmosphericSkySet::value_float(current, "mie_strength") * am;
 	Color t(Math::exp(-(5.8e-6f * 8000.0f * rs * am + tau_m)), Math::exp(-(13.5e-6f * 8000.0f * rs * am + tau_m)), Math::exp(-(33.1e-6f * 8000.0f * rs * am + tau_m)));
 	float day = _smoothstep(-0.18f, 0.04f, s.y);
-	float k = _get_float("sun_intensity") * 0.08f * day;
-	Color sun = _get_color("sun_color").srgb_to_linear();
+	float k = AtmosphericSkySet::value_float(current, "sun_intensity") * 0.08f * day * AtmosphericSkySet::value_float(current, "sun_enabled");
+	Color sun = AtmosphericSkySet::value_color(current, "sun_color").srgb_to_linear();
 	return Color(t.r * sun.r * k, t.g * sun.g * k, t.b * sun.b * k, 1.0f);
 }
 
 Color AtmosphericSkyMaterial::get_ambient_tint(const Vector3 &p_sun_direction) const {
-	Vector3 s = p_sun_direction.length_squared() > 0.0001f ? p_sun_direction.normalized() : Vector3(0, 1, 0);
-	float day = _smoothstep(-0.18f, 0.04f, s.y);
-	float k = _get_float("sun_intensity") / 30.0f * day * _smoothstep(-0.05f, 0.5f, s.y);
-	Color night = _get_color("night_color").srgb_to_linear();
-	float n = 1.0f - _smoothstep(-0.22f, 0.02f, s.y);
-	Color tint = _get_color("sky_tint").srgb_to_linear();
-	return Color(0.12f * k * tint.r + night.r * n, 0.2f * k * tint.g + night.g * n, 0.42f * k * tint.b + night.b * n, 1.0f);
+	const Color top = AtmosphericSkySet::value_color(current, "sky_top_color").srgb_to_linear();
+	const Color horizon = AtmosphericSkySet::value_color(current, "sky_horizon_color").srgb_to_linear();
+	Color amb = top.lerp(horizon, 0.35f);
+	const Color moon = AtmosphericSkySet::value_color(current, "moon_color").srgb_to_linear();
+	const float m = AtmosphericSkySet::value_float(current, "moon_intensity") * 0.02f * AtmosphericSkySet::value_float(current, "moon_enabled");
+	return Color(amb.r + moon.r * m, amb.g + moon.g * m, amb.b + moon.b * m, 1.0f);
 }
 
 Shader::Mode AtmosphericSkyMaterial::get_shader_mode() const {
@@ -840,20 +973,31 @@ RID AtmosphericSkyMaterial::get_shader_rid() const {
 }
 
 void AtmosphericSkyMaterial::_bind_methods() {
-	ClassDB::bind_method(D_METHOD("set_param", "name", "value"), &AtmosphericSkyMaterial::set_param);
-	ClassDB::bind_method(D_METHOD("get_param", "name"), &AtmosphericSkyMaterial::get_param);
-	ClassDB::bind_method(D_METHOD("copy_params_from", "other"), &AtmosphericSkyMaterial::copy_params_from);
-	ClassDB::bind_method(D_METHOD("blend", "from", "to", "weight"), &AtmosphericSkyMaterial::blend);
+	ClassDB::bind_method(D_METHOD("set_cloud_mode", "mode"), &AtmosphericSkyMaterial::set_cloud_mode);
+	ClassDB::bind_method(D_METHOD("get_cloud_mode"), &AtmosphericSkyMaterial::get_cloud_mode);
 
-	ClassDB::bind_method(D_METHOD("set_sun_direction", "direction"), &AtmosphericSkyMaterial::set_sun_direction);
+	ClassDB::bind_method(D_METHOD("add_set", "name"), &AtmosphericSkyMaterial::add_set, DEFVAL(String()));
+	ClassDB::bind_method(D_METHOD("remove_set", "set"), &AtmosphericSkyMaterial::remove_set);
+	ClassDB::bind_method(D_METHOD("get_set_count"), &AtmosphericSkyMaterial::get_set_count);
+	ClassDB::bind_method(D_METHOD("get_set", "set"), &AtmosphericSkyMaterial::get_set);
+	ClassDB::bind_method(D_METHOD("find_set", "name"), &AtmosphericSkyMaterial::find_set);
+	ClassDB::bind_method(D_METHOD("get_set_names"), &AtmosphericSkyMaterial::get_set_names);
+
+	ClassDB::bind_method(D_METHOD("apply_set", "set"), &AtmosphericSkyMaterial::apply_set);
+	ClassDB::bind_method(D_METHOD("blend_sets", "from", "to", "weight"), &AtmosphericSkyMaterial::blend_sets);
+	ClassDB::bind_method(D_METHOD("create_snapshot"), &AtmosphericSkyMaterial::create_snapshot);
+
+	ClassDB::bind_method(D_METHOD("get_current_param", "name"), &AtmosphericSkyMaterial::get_current_param);
 	ClassDB::bind_method(D_METHOD("get_sun_direction"), &AtmosphericSkyMaterial::get_sun_direction);
-	ClassDB::bind_method(D_METHOD("set_moon_direction", "direction"), &AtmosphericSkyMaterial::set_moon_direction);
 	ClassDB::bind_method(D_METHOD("get_moon_direction"), &AtmosphericSkyMaterial::get_moon_direction);
-
-	ClassDB::bind_method(D_METHOD("set_cloud_layout", "mode", "height", "thickness", "scale"), &AtmosphericSkyMaterial::set_cloud_layout);
+	ClassDB::bind_method(D_METHOD("get_cloud_height"), &AtmosphericSkyMaterial::get_cloud_height);
+	ClassDB::bind_method(D_METHOD("get_cloud_thickness"), &AtmosphericSkyMaterial::get_cloud_thickness);
+	ClassDB::bind_method(D_METHOD("get_cloud_scale"), &AtmosphericSkyMaterial::get_cloud_scale);
 	ClassDB::bind_method(D_METHOD("set_cloud_offset", "offset"), &AtmosphericSkyMaterial::set_cloud_offset);
 	ClassDB::bind_method(D_METHOD("get_cloud_offset"), &AtmosphericSkyMaterial::get_cloud_offset);
 	ClassDB::bind_method(D_METHOD("get_cloud_cover", "direction"), &AtmosphericSkyMaterial::get_cloud_cover);
+
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "cloud_mode", PROPERTY_HINT_ENUM, "None,Sky Layer,Floating Plane,Volumetric"), "set_cloud_mode", "get_cloud_mode");
 
 	BIND_ENUM_CONSTANT(CLOUDS_NONE);
 	BIND_ENUM_CONSTANT(CLOUDS_SKY_LAYER);
@@ -866,27 +1010,25 @@ AtmosphericSkyMaterial::AtmosphericSkyMaterial() {
 	_ensure_noise();
 	_ensure_shader();
 
-	values.resize(param_count);
-	for (int i = 0; i < param_count; i++) {
-		const ParamInfo &info = param_infos[i];
-		if (info.type == PARAM_FLOAT) {
-			values.write[i] = info.def[0];
-		} else {
-			values.write[i] = Color(info.def[0], info.def[1], info.def[2]);
-		}
+	pushed.resize(AtmosphericSkySet::param_count);
+	current.resize(AtmosphericSkySet::param_count);
+	for (int i = 0; i < AtmosphericSkySet::param_count; i++) {
+		current.write[i] = AtmosphericSkySet::get_default_value(i);
 	}
 
 	RS *rs = RS::get_singleton();
 	rs->material_set_param(_get_material(), "noise_tex", cloud_noise_data.texture->get_rid());
-	for (int i = 0; i < param_count; i++) {
-		_push_param(i);
-	}
-	rs->material_set_param(_get_material(), "cloud_mode", float(int(cloud_mode)));
-	rs->material_set_param(_get_material(), "cloud_height", cloud_height);
-	rs->material_set_param(_get_material(), "cloud_thickness", cloud_thickness);
-	rs->material_set_param(_get_material(), "cloud_scale", cloud_scale);
 	rs->material_set_param(_get_material(), "cloud_offset", cloud_offset);
-	_push_celestial();
+
+	// A material always has at least one set to edit.
+	Ref<AtmosphericSkySet> first;
+	first.instantiate();
+	first->set_name("Set1");
+	sets.push_back(first);
+	set_names.push_back("Set1");
+	_connect_set(first);
+	has_auto_set = true;
+	_apply();
 }
 
 AtmosphericSkyMaterial::~AtmosphericSkyMaterial() {

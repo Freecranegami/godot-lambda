@@ -28,6 +28,8 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
+#pragma once
+
 #include "register_scene_types.h"
 
 #include "core/config/engine.h"
@@ -282,6 +284,7 @@
 #include "scene/3d/world_environment.h"
 #include "scene/animation/root_motion_view.h"
 #include "scene/resources/3d/atmospheric_sky_material.h"
+#include "scene/resources/3d/atmospheric_sky_set.h"
 #include "scene/resources/3d/float_grid.h"
 #include "scene/resources/3d/fog_material.h"
 #include "scene/resources/3d/importer_mesh.h"
@@ -932,6 +935,7 @@ void register_scene_types() {
 	GDREGISTER_CLASS(ProceduralSkyMaterial);
 	GDREGISTER_CLASS(PanoramaSkyMaterial);
 	GDREGISTER_CLASS(PhysicalSkyMaterial);
+	GDREGISTER_CLASS(AtmosphericSkySet);
 	GDREGISTER_CLASS(AtmosphericSkyMaterial);
 	GDREGISTER_CLASS(ProceduralMesh);
 	GDREGISTER_CLASS(FloatGrid);

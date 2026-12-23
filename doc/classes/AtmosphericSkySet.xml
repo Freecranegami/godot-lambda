@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="AtmosphericSkySet" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		One complete look of an [AtmosphericSkyMaterial]: sky colors, sun, moon, stars and clouds.
+	</brief_description>
+	<description>
+		An [AtmosphericSkySet] stores every value that changes how the sky looks. An [AtmosphericSkyMaterial] holds several sets (the inspector has an [b]Add set[/b] button) and shows one of them, or a smooth blend of two. Use [member Resource.resource_name] to name a set, for example [code]"Noon"[/code] or [code]"Storm"[/code].
+		Each set decides, independently of the others, whether the sun, the moon and the stars exist, how many stars there are, and where the sun and the moon are in the sky ([code]sun_azimuth[/code], [code]sun_elevation[/code], [code]moon_azimuth[/code], [code]moon_elevation[/code], in degrees). Azimuth [code]0[/code] is towards -Z and [code]90[/code] towards +X. Turning the sun off ([code]sun_enabled[/code]) also removes its light when [member WorldEnvironment.drive_lights] is on.
+		All values can be changed in the inspector or read and written by name with [method get_param] and [method set_param]. Values that are not numbers are shown as: toggles ([code]sun_enabled[/code], [code]moon_enabled[/code]) fade when blended, and angles blend along the shortest way around.
+		[b]Parameters:[/b]
+		Sky: [code]sky_top_color[/code], [code]sky_horizon_color[/code], [code]horizon_curve[/code], [code]ground_color[/code], [code]scattering_mix[/code], [code]rayleigh_strength[/code], [code]mie_strength[/code], [code]haze[/code], [code]exposure[/code].
+		Sun: [code]sun_enabled[/code], [code]sun_azimuth[/code], [code]sun_elevation[/code], [code]sun_color[/code], [code]sun_intensity[/code], [code]sun_disk_size[/code], [code]sun_glow_strength[/code], [code]sun_glow_size[/code], [code]sun_light_energy[/code], [code]sun_light_color[/code].
+		Horizon glow: [code]horizon_glow_strength[/code], [code]horizon_glow_color[/code], [code]horizon_glow_width[/code].
+		Moon: [code]moon_enabled[/code], [code]moon_azimuth[/code], [code]moon_elevation[/code], [code]moon_phase[/code], [code]moon_color[/code], [code]moon_intensity[/code], [code]moon_disk_size[/code], [code]moon_light_energy[/code], [code]moon_light_color[/code].
+		Stars: [code]star_count[/code], [code]star_brightness[/code], [code]star_size[/code].
+		Clouds: [code]cloud_coverage[/code], [code]cloud_density[/code], [code]cloud_softness[/code], [code]cloud_color[/code], [code]cloud_shadow_color[/code], [code]cloud_height[/code], [code]cloud_thickness[/code], [code]cloud_scale[/code].
+		The [code]sun_light_*[/code] and [code]moon_light_*[/code] values are not used by the sky itself, they drive the sun and moon lights when [member WorldEnvironment.drive_lights] is enabled.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="copy_from">
+			<return type="void" />
+			<param index="0" name="other" type="AtmosphericSkySet" />
+			<description>
+				Copies every value from [param other] into this set.
+			</description>
+		</method>
+		<method name="get_moon_direction" qualifiers="const">
+			<return type="Vector3" />
+			<description>
+				Returns the direction towards the moon, from its azimuth and elevation.
+			</description>
+		</method>
+		<method name="get_param" qualifiers="const">
+			<return type="Variant" />
+			<param index="0" name="name" type="StringName" />
+			<description>
+				Returns the value of the parameter [param name]. See the class description for the list of parameters.
+			</description>
+		</method>
+		<method name="get_sun_direction" qualifiers="const">
+			<return type="Vector3" />
+			<description>
+				Returns the direction towards the sun, from its azimuth and elevation.
+			</description>
+		</method>
+		<method name="set_param">
+			<return type="void" />
+			<param index="0" name="name" type="StringName" />
+			<param index="1" name="value" type="Variant" />
+			<description>
+				Sets the parameter [param name] to [param value]. See the class description for the list of parameters.
+			</description>
+		</method>
+	</methods>
+</class>
