@@ -15,7 +15,7 @@
 		var island = g.add_radial(Vector2.ZERO, 800.0, 1.5)
 		var h = g.add_math(NoiseGraph.MATH_MULTIPLY, warped, island)
 		g.add_remap(h, -1.0, 1.0, 0.0, 120.0)
-		
+
 		# One call for a 65 x 65 chunk whose corner is at world (512, -256), one cell per 2 units.
 		var heights = g.generate(65, 65, Vector2(512, -256), 2.0)
 		[/codeblock]
