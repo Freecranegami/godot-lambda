@@ -28,11 +28,10 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#pragma once
-
 #include "atmospheric_sky_material.h"
 
 #include "core/config/engine.h"
+#include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
 #include "core/version.h"
 #include "servers/rendering/rendering_server.h"
@@ -535,20 +534,20 @@ String AtmosphericSkyMaterial::_unique_name(const String &p_wanted, const Ref<At
 	}
 	// Names are used in property paths, so keep them simple.
 	base = base.replace("/", "_");
-	String name = base;
+	String key = base;
 	int n = 2;
 	while (true) {
 		bool used = false;
 		for (const Ref<AtmosphericSkySet> &s : sets) {
-			if (s != p_ignore && s->get_name() == name) {
+			if (s != p_ignore && s->get_name() == key) {
 				used = true;
 				break;
 			}
 		}
 		if (!used) {
-			return name;
+			return key;
 		}
-		name = base + "_" + itos(n++);
+		key = base + "_" + itos(n++);
 	}
 }
 
@@ -714,11 +713,11 @@ void AtmosphericSkyMaterial::_add_set_button() {
 }
 
 bool AtmosphericSkyMaterial::_set(const StringName &p_name, const Variant &p_value) {
-	const String name = p_name;
-	if (!name.begins_with("sets/") || name == "sets/add_set") {
+	const String key = p_name;
+	if (!key.begins_with("sets/") || key == "sets/add_set") {
 		return false;
 	}
-	const String set_name = name.substr(5);
+	const String set_name = key.substr(5);
 	Ref<AtmosphericSkySet> value = p_value;
 	if (has_auto_set) {
 		// Sets are being loaded: the untouched set made by the constructor is not part of the saved data.
@@ -753,15 +752,15 @@ bool AtmosphericSkyMaterial::_set(const StringName &p_name, const Variant &p_val
 }
 
 bool AtmosphericSkyMaterial::_get(const StringName &p_name, Variant &r_ret) const {
-	const String name = p_name;
-	if (!name.begins_with("sets/")) {
+	const String key = p_name;
+	if (!key.begins_with("sets/")) {
 		return false;
 	}
-	if (name == "sets/add_set") {
+	if (key == "sets/add_set") {
 		r_ret = callable_mp(const_cast<AtmosphericSkyMaterial *>(this), &AtmosphericSkyMaterial::_add_set_button);
 		return true;
 	}
-	const int i = find_set(name.substr(5));
+	const int i = find_set(key.substr(5));
 	if (i < 0) {
 		return false;
 	}

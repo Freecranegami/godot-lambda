@@ -19,7 +19,7 @@
 	<tutorials>
 	</tutorials>
 	<methods>
-		<method name="copy_from">
+		<method name="copy_values">
 			<return type="void" />
 			<param index="0" name="other" type="AtmosphericSkySet" />
 			<description>

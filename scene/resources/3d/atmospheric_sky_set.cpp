@@ -28,8 +28,6 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#pragma once
-
 #include "atmospheric_sky_set.h"
 
 #include "core/object/class_db.h"
@@ -243,7 +241,7 @@ Variant AtmosphericSkySet::get_param(const StringName &p_name) const {
 	return values[i];
 }
 
-void AtmosphericSkySet::copy_from(const Ref<AtmosphericSkySet> &p_other) {
+void AtmosphericSkySet::copy_values(const Ref<AtmosphericSkySet> &p_other) {
 	ERR_FAIL_COND(p_other.is_null());
 	if (p_other.ptr() == this) {
 		return;
@@ -263,7 +261,7 @@ Vector3 AtmosphericSkySet::get_moon_direction() const {
 void AtmosphericSkySet::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_param", "name", "value"), &AtmosphericSkySet::set_param);
 	ClassDB::bind_method(D_METHOD("get_param", "name"), &AtmosphericSkySet::get_param);
-	ClassDB::bind_method(D_METHOD("copy_from", "other"), &AtmosphericSkySet::copy_from);
+	ClassDB::bind_method(D_METHOD("copy_values", "other"), &AtmosphericSkySet::copy_values);
 	ClassDB::bind_method(D_METHOD("get_sun_direction"), &AtmosphericSkySet::get_sun_direction);
 	ClassDB::bind_method(D_METHOD("get_moon_direction"), &AtmosphericSkySet::get_moon_direction);
 }

@@ -6,7 +6,7 @@
 	<description>
 		[ProceduralMesh] builds icospheres, noisy blobs, tapered tubes and cones in native code. It is meant for generating trees, rocks, terrain props and similar shapes at runtime without authored assets, where doing the same work in GDScript loops is too slow.
 		All builders are static functions that return surface arrays in the format used by [method ArrayMesh.add_surface_from_arrays] (vertices, normals, vertex colors, UVs and indices). They only use local data, so they can be called from worker threads, for example with [WorkerThreadPool]. Build all parts of a tree on a thread, combine them with [method merge], and create the final [ArrayMesh] with [method to_mesh] when done.
-		Every builder takes a [param color] that is written to the vertex colors, which lets one material with [member BaseMaterial3D.vertex_color_use_as_albedo] enabled draw bark and leaves in different colors.
+		Every builder takes a color argument that is written to the vertex colors, which lets one material with [member BaseMaterial3D.vertex_color_use_as_albedo] enabled draw bark and leaves in different colors.
 		[codeblock]
 		var trunk = ProceduralMesh.tapered_tube(PackedVector3Array([Vector3.ZERO, Vector3(0, 2, 0.2), Vector3(0, 4, 0)]), PackedFloat32Array([0.3, 0.2, 0.05]), 8, true, false, Color(0.4, 0.28, 0.15))
 		var leaves = ProceduralMesh.blob(1.5, 2, 0.35, 1.5, 42, Vector3(1, 0.8, 1), Color(0.2, 0.5, 0.15))

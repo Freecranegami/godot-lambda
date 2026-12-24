@@ -92,7 +92,7 @@ public:
 
 	void set_param(const StringName &p_name, const Variant &p_value);
 	Variant get_param(const StringName &p_name) const;
-	void copy_from(const Ref<AtmosphericSkySet> &p_other);
+	void copy_values(const Ref<AtmosphericSkySet> &p_other);
 
 	Vector3 get_sun_direction() const;
 	Vector3 get_moon_direction() const;

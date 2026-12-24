@@ -118,7 +118,7 @@
 			<param index="2" name="warp_y" type="int" />
 			<param index="3" name="amplitude" type="float" />
 			<description>
-				Adds a domain warp node. Node [param input] is evaluated at a position moved by [code]amplitude[/code] times the values of nodes [param warp_x] and [param warp_y]. Any nodes can be used as the warp, such as two noise nodes with different seeds or the two [method add_curl] components. Returns the id of the new node.
+				Adds a domain warp node. Node [param input] is evaluated at a position moved by [param amplitude] times the values of nodes [param warp_x] and [param warp_y]. Any nodes can be used as the warp, such as two noise nodes with different seeds or the two [method add_curl] components. Returns the id of the new node.
 			</description>
 		</method>
 		<method name="clear">
