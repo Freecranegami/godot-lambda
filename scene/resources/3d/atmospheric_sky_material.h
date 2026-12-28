@@ -67,6 +67,7 @@ private:
 	float shown_weight = 0.0f;
 
 	Vector<Variant> current; // The values being shown, after blending.
+	AtmosphericSkySet::CloudLayer current_layers[AtmosphericSkySet::MAX_CLOUD_LAYERS]; // Custom noise being shown.
 	Vector<Variant> pushed;
 	CloudMode cloud_mode = CLOUDS_SKY_LAYER;
 	Vector2 cloud_offset;
@@ -74,6 +75,7 @@ private:
 	bool pushing_ready = false;
 
 	void _apply();
+	void _mix_cloud_noise(const Ref<AtmosphericSkySet> &p_a, const Ref<AtmosphericSkySet> &p_b, float p_weight);
 	void _push();
 	void _connect_set(const Ref<AtmosphericSkySet> &p_set);
 	void _disconnect_set(const Ref<AtmosphericSkySet> &p_set);
@@ -125,6 +127,11 @@ public:
 
 	static String get_cloud_plane_shader_code();
 	static Ref<Texture2D> get_noise_texture();
+
+	// Gives a shader the pattern uniforms: cloud_type_weights, cloud_custom_a/b and cloud_custom_weights.
+	void set_cloud_pattern_parameters(const Ref<ShaderMaterial> &p_material) const;
+	// Gives a shader everything it needs to draw cloud shadows.
+	void set_cloud_shader_parameters(const Ref<ShaderMaterial> &p_material) const;
 
 	virtual Shader::Mode get_shader_mode() const override;
 	virtual RID get_shader_rid() const override;

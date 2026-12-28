@@ -417,7 +417,7 @@ void WorldEnvironment::_update_cloud_plane(const Ref<AtmosphericSkyMaterial> &p_
 	Color amb = p_material->get_ambient_tint(sun);
 	Ref<ShaderMaterial> m = cloud_plane_material;
 	m->set_shader_parameter("noise_tex", AtmosphericSkyMaterial::get_noise_texture());
-	m->set_shader_parameter("cloud_type_weights", p_material->get_current_param("cloud_type"));
+	p_material->set_cloud_pattern_parameters(m);
 	m->set_shader_parameter("cloud_coverage", p_material->get_current_param("cloud_coverage"));
 	m->set_shader_parameter("cloud_density", p_material->get_current_param("cloud_density"));
 	m->set_shader_parameter("cloud_softness", p_material->get_current_param("cloud_softness"));

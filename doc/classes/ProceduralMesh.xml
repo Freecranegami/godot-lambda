@@ -26,8 +26,36 @@
 			<param index="4" name="seed" type="int" default="0" />
 			<param index="5" name="scale" type="Vector3" default="Vector3(1, 1, 1)" />
 			<param index="6" name="color" type="Color" default="Color(1, 1, 1, 1)" />
+			<param index="7" name="normal_bias_dir" type="Vector3" default="Vector3(0, 0, 0)" />
+			<param index="8" name="normal_bias" type="float" default="0.0" />
 			<description>
-				Builds an icosphere whose surface is displaced by smooth noise, with normals recomputed from the displaced surface. Good for foliage clumps and rocks. [param roughness] is the displacement strength relative to [param radius], [param noise_frequency] sets how many bumps appear around the surface, and [param seed] selects the pattern. The same arguments always give the same result. [param scale] stretches the shape on each axis.
+				Builds a noisy sphere with smooth normals. [param normal_bias] from 0 to 1 leans every normal towards [param normal_bias_dir], for example away from the center of a tree crown.
+			</description>
+		</method>
+		<method name="card_cluster" qualifiers="static">
+			<return type="Array" />
+			<param index="0" name="count" type="int" />
+			<param index="1" name="radius" type="float" />
+			<param index="2" name="size" type="float" />
+			<param index="3" name="seed" type="int" default="0" />
+			<param index="4" name="color" type="Color" default="Color(1, 1, 1, 1)" />
+			<param index="5" name="size_variation" type="float" default="0.0" />
+			<description>
+				Builds [param count] quads spread over a sphere, for leaf canopies. All four corners of a quad are at the card center: [code]UV[/code] names the corner, [code]UV2[/code] holds (size, rotation in radians) and all four share the outward normal. A vertex shader has to open the card, for example:
+[codeblock lang=text]
+shader_type spatial;
+render_mode cull_disabled;
+
+void vertex() {
+    vec2 corner = vec2(UV.x - 0.5, 0.5 - UV.y) * UV2.x;
+    float c = cos(UV2.y);
+    float s = sin(UV2.y);
+    vec4 center = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+    center.xy += mat2(vec2(c, s), vec2(-s, c)) * corner;
+    VERTEX = (inverse(MODELVIEW_MATRIX) * center).xyz;
+}
+[/codeblock]
+Because the stored mesh only contains the centers, set [member ArrayMesh.custom_aabb] or [member GeometryInstance3D.extra_cull_margin] so that cards are not culled at the screen edges.
 			</description>
 		</method>
 		<method name="cone" qualifiers="static">
@@ -37,8 +65,23 @@
 			<param index="2" name="radial_segments" type="int" default="8" />
 			<param index="3" name="cap_base" type="bool" default="true" />
 			<param index="4" name="color" type="Color" default="Color(1, 1, 1, 1)" />
+			<param index="5" name="scallop" type="float" default="0.0" />
+			<param index="6" name="scallop_waves" type="int" default="6" />
+			<param index="7" name="skirt_droop" type="float" default="0.0" />
 			<description>
-				Builds a cone with its base centered on the origin and its tip at [code](0, height, 0)[/code]. [param radial_segments] is clamped between 3 and 128. If [param cap_base] is [code]true[/code], the base is closed with a flat disc.
+				Builds a cone standing on the origin. [param scallop] from 0 to 1 cuts [param scallop_waves] notches into the rim, and [param skirt_droop] lowers the rim tips by that many units, for ragged pine tiers. With notches or droop, at least four segments per wave are used.
+			</description>
+		</method>
+		<method name="heightfield" qualifiers="static">
+			<return type="Array" />
+			<param index="0" name="heights" type="FloatGrid" />
+			<param index="1" name="step" type="float" />
+			<param index="2" name="border" type="int" default="1" />
+			<param index="3" name="colors" type="PackedColorArray" default="PackedColorArray()" />
+			<param index="4" name="uv_origin" type="Vector2" default="Vector2(0, 0)" />
+			<param index="5" name="uv_scale" type="float" default="1.0" />
+			<description>
+				Builds a terrain chunk from [param heights]. The outer [param border] cells are only used for the normals (central differences) and are then left out, so neighbouring chunks that share those heights match. The first vertex is at [code]x = 0, z = 0[/code] and vertices are [param step] apart; columns go along X and rows along Z. [code]UV = (uv_origin + Vector2(x, z)) * uv_scale[/code]. [param colors] is empty (white), one color per vertex, or one per grid cell including the border.
 			</description>
 		</method>
 		<method name="icosphere" qualifiers="static">
@@ -66,8 +109,9 @@
 			<param index="3" name="cap_start" type="bool" default="true" />
 			<param index="4" name="cap_end" type="bool" default="true" />
 			<param index="5" name="color" type="Color" default="Color(1, 1, 1, 1)" />
+			<param index="6" name="color_end" type="Variant" default="null" />
 			<description>
-				Builds a tube that follows [param path], which needs at least two points, with a radius that can change along the way. Useful for trunks, branches, roots and vines. [param radii] can have one value (constant radius), two values (start and end radius, blended by distance along the path), or one value for each path point. The rings are rotated without twisting along curved paths, and the normals follow the taper. [param radial_segments] is clamped between 3 and 128. [param cap_start] and [param cap_end] close the ends with flat discs. Returns an empty array if the arguments are invalid.
+				Builds a tube along [param path]. If [param color_end] is a [Color], the vertex color blends from [param color] to it along the path.
 			</description>
 		</method>
 		<method name="to_mesh" qualifiers="static">

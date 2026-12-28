@@ -109,10 +109,21 @@
 				Creates a grid from one channel of [param image]: [code]0[/code] red, [code]1[/code] green, [code]2[/code] blue, [code]3[/code] alpha. The image must not be compressed.
 			</description>
 		</method>
+		<method name="from_interleaved" qualifiers="static">
+			<return type="FloatGrid" />
+			<param index="0" name="data" type="PackedFloat32Array" />
+			<param index="1" name="width" type="int" />
+			<param index="2" name="height" type="int" />
+			<param index="3" name="stride" type="int" />
+			<param index="4" name="offset" type="int" />
+			<description>
+				Creates a grid from every [param stride]th value of [param data], starting at [param offset]. Values are read row by row.
+			</description>
+		</method>
 		<method name="get_data" qualifiers="const">
 			<return type="PackedFloat32Array" />
 			<description>
-				Returns the values, row by row.
+				Returns the values row by row (row-major): cell [code](x, y)[/code] is at index [code]y * width + x[/code].
 			</description>
 		</method>
 		<method name="get_height" qualifiers="const">
@@ -167,6 +178,13 @@
 			<return type="int" />
 			<description>
 				Returns the number of columns.
+			</description>
+		</method>
+		<method name="gradient" qualifiers="const">
+			<return type="Array" />
+			<param index="0" name="cell_size" type="float" default="1.0" />
+			<description>
+				Returns two grids [code][dx, dz][/code]: the change of the value per world unit along the columns and along the rows, for cells [param cell_size] apart. Uses central differences; edge cells repeat the border value, as [method slope] does.
 			</description>
 		</method>
 		<method name="lerp">
@@ -229,7 +247,17 @@
 			<param index="0" name="width" type="int" />
 			<param index="1" name="height" type="int" />
 			<description>
-				Returns a new grid of the given size, made by bilinear sampling of this grid. The corners of both grids line up.
+				Returns a resized copy using bilinear filtering. The corner cells stay aligned: output column [code]x[/code] reads source column [code]x * (old_width - 1) / (width - 1)[/code], and rows work the same way. Use [method resample_region] to choose the positions yourself.
+			</description>
+		</method>
+		<method name="resample_region" qualifiers="const">
+			<return type="FloatGrid" />
+			<param index="0" name="origin" type="Vector2" />
+			<param index="1" name="step" type="Vector2" />
+			<param index="2" name="width" type="int" />
+			<param index="3" name="height" type="int" />
+			<description>
+				Returns a [param width] by [param height] grid where cell [code](x, y)[/code] is [method sample] at [code]origin + Vector2(x, y) * step[/code], in cell coordinates of this grid.
 			</description>
 		</method>
 		<method name="sample" qualifiers="const">
@@ -272,10 +300,10 @@
 		</method>
 		<method name="smoothstep">
 			<return type="FloatGrid" />
-			<param index="0" name="edge0" type="float" />
-			<param index="1" name="edge1" type="float" />
+			<param index="0" name="edge0" type="Variant" />
+			<param index="1" name="edge1" type="Variant" />
 			<description>
-				Applies a smooth step: values at or below [param edge0] become [code]0[/code], values at or above [param edge1] become [code]1[/code], with a smooth blend between. Returns this grid.
+				Applies a smooth step from [param edge0] to [param edge1] in place and returns this grid. Each edge is a number or a [FloatGrid] of the same size, giving a different edge per cell.
 			</description>
 		</method>
 		<method name="subtract">

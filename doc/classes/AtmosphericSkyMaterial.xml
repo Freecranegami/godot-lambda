@@ -138,6 +138,13 @@
 				Sets the cloud scroll offset in meters. [WorldEnvironment] advances it from its wind settings.
 			</description>
 		</method>
+		<method name="set_cloud_shader_parameters" qualifiers="const">
+			<return type="void" />
+			<param index="0" name="material" type="ShaderMaterial" />
+			<description>
+				Sets the uniforms a shader needs to draw the shadows of the clouds now shown: [code]cloud_noise[/code], [code]cloud_type_weights[/code], [code]cloud_custom_a[/code], [code]cloud_custom_b[/code], [code]cloud_custom_weights[/code], [code]cloud_coverage[/code], [code]cloud_softness[/code], [code]cloud_offset[/code], [code]cloud_scale[/code], [code]cloud_height[/code] and [code]sun_dir[/code]. Call it every frame while clouds move.
+			</description>
+		</method>
 	</methods>
 	<members>
 		<member name="cloud_mode" type="int" setter="set_cloud_mode" getter="get_cloud_mode" enum="AtmosphericSkyMaterial.CloudMode" default="1">

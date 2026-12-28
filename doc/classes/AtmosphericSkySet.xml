@@ -13,7 +13,7 @@
 		Horizon glow: [code]horizon_glow_strength[/code], [code]horizon_glow_color[/code], [code]horizon_glow_width[/code].
 		Moon: [code]moon_enabled[/code], [code]moon_azimuth[/code], [code]moon_elevation[/code], [code]moon_phase[/code], [code]moon_color[/code], [code]moon_intensity[/code], [code]moon_disk_size[/code], [code]moon_light_energy[/code], [code]moon_light_color[/code].
 		Stars: [code]star_count[/code], [code]star_brightness[/code], [code]star_size[/code].
-		Clouds: [code]cloud_type[/code] (a [enum CloudType], the shape of the clouds; blending two types crossfades their patterns), [code]cloud_coverage[/code], [code]cloud_density[/code], [code]cloud_softness[/code], [code]cloud_color[/code], [code]cloud_shadow_color[/code], [code]cloud_height[/code], [code]cloud_thickness[/code], [code]cloud_scale[/code].
+		Clouds: [code]cloud_noise[/code] (your own [Noise], see [method set_cloud_noise]), [code]cloud_type[/code] (a [enum CloudType], the shape of the clouds; blending two types crossfades their patterns), [code]cloud_coverage[/code], [code]cloud_density[/code], [code]cloud_softness[/code], [code]cloud_color[/code], [code]cloud_shadow_color[/code], [code]cloud_height[/code], [code]cloud_thickness[/code], [code]cloud_scale[/code].
 		The [code]sun_light_*[/code] and [code]moon_light_*[/code] values are not used by the sky itself, they drive the sun and moon lights when [member WorldEnvironment.drive_lights] is enabled.
 	</description>
 	<tutorials>
@@ -24,6 +24,12 @@
 			<param index="0" name="other" type="AtmosphericSkySet" />
 			<description>
 				Copies every value from [param other] into this set.
+			</description>
+		</method>
+		<method name="get_cloud_noise" qualifiers="const">
+			<return type="Noise" />
+			<description>
+				Returns the noise set with [method set_cloud_noise], or [code]null[/code].
 			</description>
 		</method>
 		<method name="get_moon_direction" qualifiers="const">
@@ -43,6 +49,13 @@
 			<return type="Vector3" />
 			<description>
 				Returns the direction towards the sun, from its azimuth and elevation.
+			</description>
+		</method>
+		<method name="set_cloud_noise">
+			<return type="void" />
+			<param index="0" name="noise" type="Noise" />
+			<description>
+				Draws the clouds of this set from [param noise] (the inspector shows it as [code]cloud_noise[/code]), for example a [FastNoiseLite] with any noise type. It replaces [code]cloud_type[/code]. Pass [code]null[/code] to go back to the built-in types. One noise unit is one texel of a 256 by 256 pattern, so a higher frequency gives smaller clouds. The pattern is made to tile and its values are spread evenly, so [code]cloud_coverage[/code] keeps its meaning.
 			</description>
 		</method>
 		<method name="set_param">

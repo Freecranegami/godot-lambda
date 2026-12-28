@@ -33,6 +33,11 @@
 #include "core/object/ref_counted.h"
 #include "scene/resources/3d/float_grid.h"
 
+#include "modules/modules_enabled.gen.h" // For noise.
+#ifdef MODULE_NOISE_ENABLED
+#include "modules/noise/noise.h"
+#endif
+
 // A small node graph of 2D noise operations that is evaluated natively. Nodes are added from script, each add_*()
 // returns the id of the new node, and a node can only use nodes created before it. Once built, a graph is read-only
 // during evaluation, so one graph can be sampled from several threads at the same time.
@@ -77,6 +82,9 @@ private:
 		NODE_REMAP,
 		NODE_CURVE,
 		NODE_BLEND,
+		NODE_FAST_NOISE,
+		NODE_GRID,
+		NODE_WARP_SCALED,
 	};
 
 	struct Node {
@@ -90,6 +98,10 @@ private:
 		float f[6] = {};
 		uint32_t seed = 0;
 		Vector<float> lut;
+		Ref<FloatGrid> grid;
+#ifdef MODULE_NOISE_ENABLED
+		Ref<Noise> noise;
+#endif
 	};
 
 	LocalVector<Node> nodes;
@@ -116,6 +128,12 @@ public:
 	int add_remap(int p_input, float p_in_min, float p_in_max, float p_out_min, float p_out_max, bool p_clamp = true);
 	int add_curve(int p_input, const Ref<Curve> &p_curve, float p_in_min = 0.0f, float p_in_max = 1.0f);
 	int add_blend(int p_a, int p_b, int p_weight_node = -1, float p_weight = 0.5f);
+
+#ifdef MODULE_NOISE_ENABLED
+	int add_fast_noise(const Ref<Noise> &p_noise);
+#endif
+	int add_grid(const Ref<FloatGrid> &p_grid, const Vector2 &p_origin = Vector2(), float p_cell_size = 1.0f);
+	int add_warp_scaled(int p_input, int p_warp_x, int p_warp_y, int p_amplitude);
 
 	void set_output(int p_node);
 	int get_output() const { return output_node; }

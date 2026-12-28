@@ -247,6 +247,20 @@ float NoiseGraph::_eval(int p_id, double p_x, double p_y) const {
 			const float t = n.c >= 0 ? CLAMP(_eval(n.c, p_x, p_y), 0.0f, 1.0f) : n.f[0];
 			return a + (b - a) * t;
 		}
+		case NODE_FAST_NOISE:
+#ifdef MODULE_NOISE_ENABLED
+			return n.noise->get_noise_2d((real_t)p_x, (real_t)p_y);
+#else
+			return 0.0f;
+#endif
+		case NODE_GRID:
+			return n.grid->sample(Vector2((real_t)((p_x - (double)n.f[0]) / (double)n.f[2]), (real_t)((p_y - (double)n.f[1]) / (double)n.f[2])));
+		case NODE_WARP_SCALED: {
+			const float amplitude = _eval(n.i0, p_x, p_y);
+			const double wx = p_x + (double)(_eval(n.b, p_x, p_y) * amplitude);
+			const double wy = p_y + (double)(_eval(n.c, p_x, p_y) * amplitude);
+			return _eval(n.a, wx, wy);
+		}
 	}
 	return 0.0f;
 }
@@ -396,6 +410,43 @@ int NoiseGraph::add_blend(int p_a, int p_b, int p_weight_node, float p_weight) {
 	return _add(n);
 }
 
+#ifdef MODULE_NOISE_ENABLED
+int NoiseGraph::add_fast_noise(const Ref<Noise> &p_noise) {
+	ERR_FAIL_COND_V_MSG(p_noise.is_null(), -1, "add_fast_noise() needs a FastNoiseLite.");
+	Node n;
+	n.type = NODE_FAST_NOISE;
+	// A private copy, so changing the resource later cannot alter the graph while another thread samples it.
+	n.noise = p_noise->duplicate();
+	ERR_FAIL_COND_V(n.noise.is_null(), -1);
+	return _add(n);
+}
+#endif
+
+int NoiseGraph::add_grid(const Ref<FloatGrid> &p_grid, const Vector2 &p_origin, float p_cell_size) {
+	ERR_FAIL_COND_V_MSG(p_grid.is_null(), -1, "add_grid() needs a FloatGrid.");
+	ERR_FAIL_COND_V_MSG(p_cell_size <= 0.0f, -1, "Cell size must be greater than 0.");
+	Node n;
+	n.type = NODE_GRID;
+	n.grid = p_grid->copy();
+	n.f[0] = p_origin.x;
+	n.f[1] = p_origin.y;
+	n.f[2] = p_cell_size;
+	return _add(n);
+}
+
+int NoiseGraph::add_warp_scaled(int p_input, int p_warp_x, int p_warp_y, int p_amplitude) {
+	if (!_check_input(p_input, "warp input") || !_check_input(p_warp_x, "warp x") || !_check_input(p_warp_y, "warp y") || !_check_input(p_amplitude, "warp amplitude")) {
+		return -1;
+	}
+	Node n;
+	n.type = NODE_WARP_SCALED;
+	n.a = p_input;
+	n.b = p_warp_x;
+	n.c = p_warp_y;
+	n.i0 = p_amplitude;
+	return _add(n);
+}
+
 void NoiseGraph::set_output(int p_node) {
 	ERR_FAIL_COND_MSG(p_node >= (int)nodes.size(), "Invalid output node id.");
 	output_node = p_node < 0 ? -1 : p_node;
@@ -427,9 +478,10 @@ PackedFloat32Array NoiseGraph::sample_points(const PackedVector2Array &p_points)
 void NoiseGraph::_fill(float *r_dst, int p_width, int p_height, const Vector2 &p_origin, float p_step) const {
 	const int o = _get_output();
 	for (int y = 0; y < p_height; y++) {
-		const double wy = (double)p_origin.y + (double)y * (double)p_step;
+		// Rounded to the precision of Vector2, so a grid cell and sample() at the same position give the same value.
+		const real_t wy = (real_t)((double)p_origin.y + (double)y * (double)p_step);
 		for (int x = 0; x < p_width; x++) {
-			r_dst[y * p_width + x] = _eval(o, (double)p_origin.x + (double)x * (double)p_step, wy);
+			r_dst[y * p_width + x] = _eval(o, (real_t)((double)p_origin.x + (double)x * (double)p_step), wy);
 		}
 	}
 }
@@ -465,6 +517,12 @@ void NoiseGraph::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("add_remap", "input", "in_min", "in_max", "out_min", "out_max", "clamp"), &NoiseGraph::add_remap, DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("add_curve", "input", "curve", "in_min", "in_max"), &NoiseGraph::add_curve, DEFVAL(0.0f), DEFVAL(1.0f));
 	ClassDB::bind_method(D_METHOD("add_blend", "a", "b", "weight_node", "weight"), &NoiseGraph::add_blend, DEFVAL(-1), DEFVAL(0.5f));
+
+#ifdef MODULE_NOISE_ENABLED
+	ClassDB::bind_method(D_METHOD("add_fast_noise", "noise"), &NoiseGraph::add_fast_noise);
+#endif
+	ClassDB::bind_method(D_METHOD("add_grid", "grid", "origin", "cell_size"), &NoiseGraph::add_grid, DEFVAL(Vector2()), DEFVAL(1.0f));
+	ClassDB::bind_method(D_METHOD("add_warp_scaled", "input", "warp_x", "warp_y", "amplitude_node"), &NoiseGraph::add_warp_scaled);
 
 	ClassDB::bind_method(D_METHOD("set_output", "node"), &NoiseGraph::set_output);
 	ClassDB::bind_method(D_METHOD("get_output"), &NoiseGraph::get_output);

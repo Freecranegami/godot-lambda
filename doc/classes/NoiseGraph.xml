@@ -60,6 +60,22 @@
 				Adds a node that maps node [param input] through [param curve]. The range from [param in_min] to [param in_max] is scaled to the curve's domain first. The curve is read once, so later changes to it do not affect the graph. Returns the id of the new node.
 			</description>
 		</method>
+		<method name="add_fast_noise">
+			<return type="int" />
+			<param index="0" name="noise" type="Noise" />
+			<description>
+				Adds a node that returns [method Noise.get_noise_2d] of a private copy of [param noise], so a [FastNoiseLite] gives the same values here as on its own, with its type, fractal, seed, frequency, offset and domain warp. Changing [param noise] afterwards does not affect the graph.
+			</description>
+		</method>
+		<method name="add_grid">
+			<return type="int" />
+			<param index="0" name="grid" type="FloatGrid" />
+			<param index="1" name="origin" type="Vector2" default="Vector2(0, 0)" />
+			<param index="2" name="cell_size" type="float" default="1.0" />
+			<description>
+				Adds a node that reads a copy of [param grid] with bilinear filtering. Cell [code](0, 0)[/code] is at [param origin] and cells are [param cell_size] apart. Positions outside use the edge values.
+			</description>
+		</method>
 		<method name="add_math">
 			<return type="int" />
 			<param index="0" name="op" type="int" enum="NoiseGraph.MathOp" />
@@ -119,6 +135,16 @@
 			<param index="3" name="amplitude" type="float" />
 			<description>
 				Adds a domain warp node. Node [param input] is evaluated at a position moved by [param amplitude] times the values of nodes [param warp_x] and [param warp_y]. Any nodes can be used as the warp, such as two noise nodes with different seeds or the two [method add_curl] components. Returns the id of the new node.
+			</description>
+		</method>
+		<method name="add_warp_scaled">
+			<return type="int" />
+			<param index="0" name="input" type="int" />
+			<param index="1" name="warp_x" type="int" />
+			<param index="2" name="warp_y" type="int" />
+			<param index="3" name="amplitude_node" type="int" />
+			<description>
+				Like [method add_warp], with the strength taken from another node, evaluated at the position before warping. Use [method add_grid] to take the strength from a [FloatGrid].
 			</description>
 		</method>
 		<method name="clear">

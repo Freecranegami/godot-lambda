@@ -30,6 +30,7 @@
 
 #include "atmospheric_sky_set.h"
 
+#include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
 
 #define HARD AtmosphericSkySet::FLAG_HARD_LIMIT
@@ -167,6 +168,12 @@ Vector3 AtmosphericSkySet::direction_from_angles(float p_azimuth, float p_elevat
 }
 
 bool AtmosphericSkySet::_set(const StringName &p_name, const Variant &p_value) {
+#ifdef MODULE_NOISE_ENABLED
+	if (p_name == SNAME("cloud_noise")) {
+		set_cloud_noise(p_value);
+		return true;
+	}
+#endif
 	if (find_param(p_name) < 0) {
 		return false;
 	}
@@ -175,6 +182,12 @@ bool AtmosphericSkySet::_set(const StringName &p_name, const Variant &p_value) {
 }
 
 bool AtmosphericSkySet::_get(const StringName &p_name, Variant &r_ret) const {
+#ifdef MODULE_NOISE_ENABLED
+	if (p_name == SNAME("cloud_noise")) {
+		r_ret = cloud_noise;
+		return true;
+	}
+#endif
 	const int i = find_param(p_name);
 	if (i < 0) {
 		return false;
@@ -208,6 +221,9 @@ void AtmosphericSkySet::_get_property_list(List<PropertyInfo> *p_list) const {
 				break;
 			case PARAM_CLOUD_TYPE:
 				p_list->push_back(PropertyInfo(Variant::INT, info.name, PROPERTY_HINT_ENUM, "Cumulus,Stratus,Cirrus,Altocumulus"));
+#ifdef MODULE_NOISE_ENABLED
+				p_list->push_back(PropertyInfo(Variant::OBJECT, "cloud_noise", PROPERTY_HINT_RESOURCE_TYPE, "Noise"));
+#endif
 				break;
 			case PARAM_COLOR:
 				p_list->push_back(PropertyInfo(Variant::COLOR, info.name, PROPERTY_HINT_COLOR_NO_ALPHA));
@@ -279,12 +295,49 @@ Variant AtmosphericSkySet::get_param(const StringName &p_name) const {
 	return values[i];
 }
 
+#ifdef MODULE_NOISE_ENABLED
+void AtmosphericSkySet::set_cloud_noise(const Ref<Noise> &p_noise) {
+	if (cloud_noise == p_noise) {
+		return;
+	}
+	const Callable on_changed = callable_mp(this, &AtmosphericSkySet::_on_cloud_noise_changed);
+	if (cloud_noise.is_valid()) {
+		cloud_noise->disconnect_changed(on_changed);
+	}
+	cloud_noise = p_noise;
+	if (cloud_noise.is_valid()) {
+		cloud_noise->connect_changed(on_changed);
+	}
+	cloud_pattern.unref();
+	emit_changed();
+}
+
+void AtmosphericSkySet::_on_cloud_noise_changed() {
+	cloud_pattern.unref();
+	emit_changed();
+}
+#endif
+
+bool AtmosphericSkySet::has_cloud_noise() const {
+#ifdef MODULE_NOISE_ENABLED
+	return cloud_noise.is_valid();
+#else
+	return false;
+#endif
+}
+
 void AtmosphericSkySet::copy_values(const Ref<AtmosphericSkySet> &p_other) {
 	ERR_FAIL_COND(p_other.is_null());
 	if (p_other.ptr() == this) {
 		return;
 	}
 	values = p_other->values;
+	for (int i = 0; i < MAX_CLOUD_LAYERS; i++) {
+		snapshot_layers[i] = p_other->snapshot_layers[i];
+	}
+#ifdef MODULE_NOISE_ENABLED
+	set_cloud_noise(p_other->cloud_noise);
+#endif
 	emit_changed();
 }
 
@@ -300,6 +353,10 @@ void AtmosphericSkySet::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_param", "name", "value"), &AtmosphericSkySet::set_param);
 	ClassDB::bind_method(D_METHOD("get_param", "name"), &AtmosphericSkySet::get_param);
 	ClassDB::bind_method(D_METHOD("copy_values", "other"), &AtmosphericSkySet::copy_values);
+#ifdef MODULE_NOISE_ENABLED
+	ClassDB::bind_method(D_METHOD("set_cloud_noise", "noise"), &AtmosphericSkySet::set_cloud_noise);
+	ClassDB::bind_method(D_METHOD("get_cloud_noise"), &AtmosphericSkySet::get_cloud_noise);
+#endif
 	ClassDB::bind_method(D_METHOD("get_sun_direction"), &AtmosphericSkySet::get_sun_direction);
 	ClassDB::bind_method(D_METHOD("get_moon_direction"), &AtmosphericSkySet::get_moon_direction);
 

@@ -53,11 +53,27 @@ uniform vec2 cloud_offset = vec2(0.0, 0.0);
 // One weight per cloud type: cumulus, stratus, cirrus, altocumulus (one noise pattern per texture channel).
 uniform vec4 cloud_type_weights = vec4(1.0, 0.0, 0.0, 0.0);
 
+// Patterns made from the noise of a set. Their weight is 0 when a built-in type is shown.
+uniform sampler2D cloud_custom_a : repeat_enable, filter_linear_mipmap;
+uniform sampler2D cloud_custom_b : repeat_enable, filter_linear_mipmap;
+uniform vec2 cloud_custom_weights = vec2(0.0, 0.0);
+
+float cloud_pattern(vec2 uv, float lod) {
+	float n = dot(textureLod(noise_tex, uv, lod), cloud_type_weights);
+	if (cloud_custom_weights.x > 0.0) {
+		n += textureLod(cloud_custom_a, uv, lod).r * cloud_custom_weights.x;
+	}
+	if (cloud_custom_weights.y > 0.0) {
+		n += textureLod(cloud_custom_b, uv, lod).r * cloud_custom_weights.y;
+	}
+	return n;
+}
+
 float cloud_noise(vec2 p, float hf, float lod) {
 	// The small height skew makes the volumetric clouds change shape from bottom to top.
 	vec2 uv = (p + cloud_offset) / (cloud_scale * 4000.0) + vec2(0.02, 0.012) * hf;
-	float n = dot(textureLod(noise_tex, uv, lod), cloud_type_weights);
-	float detail = dot(textureLod(noise_tex, uv * 3.0 + vec2(0.37, 0.71), lod + 1.6), cloud_type_weights);
+	float n = cloud_pattern(uv, lod);
+	float detail = cloud_pattern(uv * 3.0 + vec2(0.37, 0.71), lod + 1.6);
 	return n + (detail - 0.5) * 0.25;
 }
 
@@ -462,17 +478,11 @@ float _cloud_pattern(int p_type, float u, float v) {
 	}
 }
 
-// Fills a channel, then spreads its values evenly over 0..1 so that "coverage" means the same for every cloud type.
-void _generate_channel(Vector<float> &r_out, int p_type) {
+// Spreads the values evenly over 0..1 so that "coverage" means the same for every pattern.
+void _equalize(Vector<float> &r_values) {
 	constexpr int BINS = 4096;
-	const int count = NOISE_SIZE * NOISE_SIZE;
-	r_out.resize(count);
-	float *w = r_out.ptrw();
-	for (int y = 0; y < NOISE_SIZE; y++) {
-		for (int x = 0; x < NOISE_SIZE; x++) {
-			w[y * NOISE_SIZE + x] = CLAMP(_cloud_pattern(p_type, float(x) / float(NOISE_SIZE), float(y) / float(NOISE_SIZE)), 0.0f, 1.0f);
-		}
-	}
+	const int count = r_values.size();
+	float *w = r_values.ptrw();
 	LocalVector<int> histogram;
 	histogram.resize(BINS);
 	for (int i = 0; i < BINS; i++) {
@@ -487,6 +497,74 @@ void _generate_channel(Vector<float> &r_out, int p_type) {
 	for (int i = 0; i < count; i++) {
 		w[i] = float(histogram[MIN(int(w[i] * BINS), BINS - 1)]) / float(count);
 	}
+}
+
+// Fills a channel, then spreads its values evenly over 0..1 so that "coverage" means the same for every cloud type.
+void _generate_channel(Vector<float> &r_out, int p_type) {
+	const int count = NOISE_SIZE * NOISE_SIZE;
+	r_out.resize(count);
+	float *w = r_out.ptrw();
+	for (int y = 0; y < NOISE_SIZE; y++) {
+		for (int x = 0; x < NOISE_SIZE; x++) {
+			w[y * NOISE_SIZE + x] = CLAMP(_cloud_pattern(p_type, float(x) / float(NOISE_SIZE), float(y) / float(NOISE_SIZE)), 0.0f, 1.0f);
+		}
+	}
+	_equalize(r_out);
+}
+
+#ifdef MODULE_NOISE_ENABLED
+// Makes a tiling pattern from any Noise. One noise unit is one texel.
+Ref<AtmosphericCloudPattern> _make_pattern(const Ref<Noise> &p_noise) {
+	Ref<AtmosphericCloudPattern> pattern;
+	pattern.instantiate();
+	pattern->source = p_noise;
+	pattern->values.resize(NOISE_SIZE * NOISE_SIZE);
+	float *w = pattern->values.ptrw();
+	const float size = float(NOISE_SIZE);
+	for (int y = 0; y < NOISE_SIZE; y++) {
+		for (int x = 0; x < NOISE_SIZE; x++) {
+			// Noise does not repeat by itself, so the last quarter fades into what comes before the first texel.
+			const float bx = Math::smoothstep(0.75f, 1.0f, float(x) / size);
+			const float by = Math::smoothstep(0.75f, 1.0f, float(y) / size);
+			const float top = Math::lerp(float(p_noise->get_noise_2d(x, y)), float(p_noise->get_noise_2d(x - size, y)), bx);
+			const float bottom = Math::lerp(float(p_noise->get_noise_2d(x, y - size)), float(p_noise->get_noise_2d(x - size, y - size)), bx);
+			w[y * NOISE_SIZE + x] = Math::lerp(top, bottom, by);
+		}
+	}
+	// Some noise settings leave -1..1, so stretch whatever came out to 0..1 first.
+	float lowest = w[0];
+	float highest = w[0];
+	for (int i = 1; i < NOISE_SIZE * NOISE_SIZE; i++) {
+		lowest = MIN(lowest, w[i]);
+		highest = MAX(highest, w[i]);
+	}
+	const float range = highest - lowest;
+	for (int i = 0; i < NOISE_SIZE * NOISE_SIZE; i++) {
+		w[i] = range > 0.0f ? (w[i] - lowest) / range : 0.5f;
+	}
+	_equalize(pattern->values);
+
+	Vector<uint8_t> bytes;
+	bytes.resize(NOISE_SIZE * NOISE_SIZE);
+	uint8_t *b = bytes.ptrw();
+	for (int i = 0; i < NOISE_SIZE * NOISE_SIZE; i++) {
+		b[i] = uint8_t(pattern->values[i] * 255.0f + 0.5f);
+	}
+	Ref<Image> img = Image::create_from_data(NOISE_SIZE, NOISE_SIZE, false, Image::FORMAT_R8, bytes);
+	img->generate_mipmaps();
+	pattern->texture = ImageTexture::create_from_image(img);
+	return pattern;
+}
+#endif
+
+// The pattern of a set that has its own noise, made again only after the noise changed.
+Ref<AtmosphericCloudPattern> _pattern_of(const Ref<AtmosphericSkySet> &p_set) {
+#ifdef MODULE_NOISE_ENABLED
+	if (p_set->get_cloud_pattern().is_null() && p_set->get_cloud_noise().is_valid()) {
+		p_set->set_cloud_pattern(_make_pattern(p_set->get_cloud_noise()));
+	}
+#endif
+	return p_set->get_cloud_pattern();
 }
 
 void _ensure_noise() {
@@ -681,7 +759,17 @@ Ref<AtmosphericSkySet> AtmosphericSkyMaterial::add_set(const String &p_name) {
 	s.instantiate();
 	// A new set starts as a copy of what is shown now, which makes it easy to author a variation.
 	s->set_values(current);
-	s->set_param("cloud_type", current[AtmosphericSkySet::find_param("cloud_type")]); // A saved set has one type, not a mix.
+	// A saved set has one pattern, not a mix: take whichever shows the most.
+	const Vector4 types = AtmosphericSkySet::cloud_type_weights(current[AtmosphericSkySet::find_param("cloud_type")]);
+	s->set_param("cloud_type", types);
+#ifdef MODULE_NOISE_ENABLED
+	if (current_layers[0].pattern.is_valid() && current_layers[0].weight >= types[AtmosphericSkySet::dominant_cloud_type(types)]) {
+		Ref<Noise> noise = current_layers[0].pattern->source;
+		if (noise.is_valid()) {
+			s->set_cloud_noise(noise->duplicate()); // Its own copy, so editing it leaves the original set alone.
+		}
+	}
+#endif
 	String wanted = p_name;
 	if (wanted.is_empty()) {
 		int n = sets.size() + 1;
@@ -767,6 +855,9 @@ Ref<AtmosphericSkySet> AtmosphericSkyMaterial::create_snapshot() const {
 	Ref<AtmosphericSkySet> s;
 	s.instantiate();
 	s->set_values(current);
+	for (int i = 0; i < AtmosphericSkySet::MAX_CLOUD_LAYERS; i++) {
+		s->set_snapshot_layer(i, current_layers[i]);
+	}
 	return s;
 }
 
@@ -841,6 +932,63 @@ void AtmosphericSkyMaterial::_get_property_list(List<PropertyInfo> *p_list) cons
 ///////////////////////////////////////////////////////////////////////////////
 // Showing a set
 
+void AtmosphericSkyMaterial::_mix_cloud_noise(const Ref<AtmosphericSkySet> &p_a, const Ref<AtmosphericSkySet> &p_b, float p_weight) {
+	const int type_index = AtmosphericSkySet::find_param("cloud_type");
+	const Ref<AtmosphericSkySet> sides[2] = { p_a, p_b };
+	const float amounts[2] = { 1.0f - p_weight, p_weight };
+	Vector4 types;
+	LocalVector<AtmosphericSkySet::CloudLayer> layers;
+	auto add = [&](const Ref<AtmosphericCloudPattern> &p_pattern, float p_amount) {
+		if (p_pattern.is_null() || p_amount <= 0.0f) {
+			return;
+		}
+		for (AtmosphericSkySet::CloudLayer &l : layers) {
+			if (l.pattern == p_pattern) {
+				l.weight += p_amount;
+				return;
+			}
+		}
+		layers.push_back({ p_pattern, p_amount });
+	};
+	for (int s = 0; s < 2; s++) {
+		if (sides[s]->has_cloud_noise()) {
+			add(_pattern_of(sides[s]), amounts[s]); // Replaces the built-in type of this set.
+			continue;
+		}
+		types += AtmosphericSkySet::cloud_type_weights(sides[s]->get_values()[type_index]) * amounts[s];
+		for (int i = 0; i < AtmosphericSkySet::MAX_CLOUD_LAYERS; i++) {
+			const AtmosphericSkySet::CloudLayer &l = sides[s]->get_snapshot_layer(i);
+			add(l.pattern, l.weight * amounts[s]);
+		}
+	}
+
+	// The shaders take two custom patterns. An interrupted transition could make a third: keep the strongest.
+	float kept = 0.0f;
+	for (int i = 0; i < AtmosphericSkySet::MAX_CLOUD_LAYERS; i++) {
+		int best = -1;
+		for (uint32_t j = 0; j < layers.size(); j++) {
+			if (layers[j].weight > 0.0f && (best < 0 || layers[j].weight > layers[best].weight)) {
+				best = j;
+			}
+		}
+		current_layers[i] = best < 0 ? AtmosphericSkySet::CloudLayer() : layers[best];
+		if (best >= 0) {
+			kept += layers[best].weight;
+			layers[best].weight = 0.0f;
+		}
+	}
+	float dropped = 0.0f;
+	for (const AtmosphericSkySet::CloudLayer &l : layers) {
+		dropped += l.weight;
+	}
+	if (dropped > 0.0f && kept > 0.0f) {
+		for (AtmosphericSkySet::CloudLayer &l : current_layers) {
+			l.weight *= (kept + dropped) / kept;
+		}
+	}
+	current.write[type_index] = types;
+}
+
 void AtmosphericSkyMaterial::_apply() {
 	Ref<AtmosphericSkySet> a;
 	Ref<AtmosphericSkySet> b;
@@ -864,8 +1012,7 @@ void AtmosphericSkyMaterial::_apply() {
 	} else {
 		AtmosphericSkySet::blend_values(a->get_values(), b->get_values(), w, current);
 	}
-	const int type_index = AtmosphericSkySet::find_param("cloud_type");
-	current.write[type_index] = AtmosphericSkySet::cloud_type_weights(current[type_index]);
+	_mix_cloud_noise(a, b, CLAMP(w, 0.0f, 1.0f));
 	_push();
 }
 
@@ -887,6 +1034,31 @@ void AtmosphericSkyMaterial::_push() {
 	rs->material_set_param(m, "star_probability", CLAMP(AtmosphericSkySet::value_float(current, "star_count") / 150000.0f, 0.0f, 1.0f));
 	rs->material_set_param(m, "cloud_mode", float(int(cloud_mode)));
 	rs->material_set_param(m, "cloud_type_weights", current[AtmosphericSkySet::find_param("cloud_type")]);
+	const Ref<AtmosphericCloudPattern> &a = current_layers[0].pattern;
+	const Ref<AtmosphericCloudPattern> &b = current_layers[1].pattern;
+	rs->material_set_param(m, "cloud_custom_a", a.is_valid() ? Variant(a->texture->get_rid()) : Variant());
+	rs->material_set_param(m, "cloud_custom_b", b.is_valid() ? Variant(b->texture->get_rid()) : Variant());
+	rs->material_set_param(m, "cloud_custom_weights", Vector2(current_layers[0].weight, current_layers[1].weight));
+}
+
+void AtmosphericSkyMaterial::set_cloud_pattern_parameters(const Ref<ShaderMaterial> &p_material) const {
+	ERR_FAIL_COND(p_material.is_null());
+	p_material->set_shader_parameter("cloud_type_weights", current[AtmosphericSkySet::find_param("cloud_type")]);
+	p_material->set_shader_parameter("cloud_custom_a", current_layers[0].pattern.is_valid() ? Variant(current_layers[0].pattern->texture) : Variant());
+	p_material->set_shader_parameter("cloud_custom_b", current_layers[1].pattern.is_valid() ? Variant(current_layers[1].pattern->texture) : Variant());
+	p_material->set_shader_parameter("cloud_custom_weights", Vector2(current_layers[0].weight, current_layers[1].weight));
+}
+
+void AtmosphericSkyMaterial::set_cloud_shader_parameters(const Ref<ShaderMaterial> &p_material) const {
+	ERR_FAIL_COND(p_material.is_null());
+	set_cloud_pattern_parameters(p_material);
+	p_material->set_shader_parameter("cloud_noise", get_noise_texture());
+	p_material->set_shader_parameter("cloud_coverage", cloud_mode == CLOUDS_NONE ? Variant(0.0f) : get_current_param("cloud_coverage"));
+	p_material->set_shader_parameter("cloud_softness", get_current_param("cloud_softness"));
+	p_material->set_shader_parameter("cloud_offset", cloud_offset);
+	p_material->set_shader_parameter("cloud_scale", get_cloud_scale());
+	p_material->set_shader_parameter("cloud_height", get_cloud_height());
+	p_material->set_shader_parameter("sun_dir", get_sun_direction());
 }
 
 void AtmosphericSkyMaterial::set_cloud_mode(CloudMode p_mode) {
@@ -966,6 +1138,11 @@ float AtmosphericSkyMaterial::get_cloud_cover(const Vector3 &p_direction) const 
 	const Vector4 weights = AtmosphericSkySet::cloud_type_weights(current[AtmosphericSkySet::find_param("cloud_type")]);
 	auto sample = [&](const Vector2 &uv) {
 		float sum = 0.0f;
+		for (const AtmosphericSkySet::CloudLayer &l : current_layers) {
+			if (l.pattern.is_valid() && l.weight > 0.0f) {
+				sum += _sample_channel(l.pattern->values, uv) * l.weight;
+			}
+		}
 		for (int c = 0; c < AtmosphericSkySet::CLOUD_TYPE_MAX; c++) {
 			if (weights[c] > 0.0f) {
 				sum += _sample_channel(cloud_noise_data.channels[c], uv) * float(weights[c]);
@@ -1067,6 +1244,7 @@ void AtmosphericSkyMaterial::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_cloud_offset", "offset"), &AtmosphericSkyMaterial::set_cloud_offset);
 	ClassDB::bind_method(D_METHOD("get_cloud_offset"), &AtmosphericSkyMaterial::get_cloud_offset);
 	ClassDB::bind_method(D_METHOD("get_cloud_cover", "direction"), &AtmosphericSkyMaterial::get_cloud_cover);
+	ClassDB::bind_method(D_METHOD("set_cloud_shader_parameters", "material"), &AtmosphericSkyMaterial::set_cloud_shader_parameters);
 	ClassDB::bind_static_method("AtmosphericSkyMaterial", D_METHOD("get_cloud_noise_texture"), &AtmosphericSkyMaterial::get_noise_texture);
 
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "cloud_mode", PROPERTY_HINT_ENUM, "None,Sky Layer,Floating Plane,Volumetric"), "set_cloud_mode", "get_cloud_mode");

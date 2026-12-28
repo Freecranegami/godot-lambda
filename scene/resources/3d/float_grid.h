@@ -63,6 +63,7 @@ protected:
 public:
 	static Ref<FloatGrid> create(int p_width, int p_height, float p_value = 0.0f);
 	static Ref<FloatGrid> from_array(const PackedFloat32Array &p_data, int p_width, int p_height);
+	static Ref<FloatGrid> from_interleaved(const PackedFloat32Array &p_data, int p_width, int p_height, int p_stride, int p_offset);
 	static Ref<FloatGrid> from_image(const Ref<Image> &p_image, int p_channel = 0);
 
 	// Samples a baked lookup table of a curve over its domain. Used by FloatGrid and NoiseGraph.
@@ -96,7 +97,7 @@ public:
 	Ref<FloatGrid> power(float p_exponent);
 	Ref<FloatGrid> abs_values();
 	Ref<FloatGrid> clamp(float p_min, float p_max);
-	Ref<FloatGrid> smoothstep(float p_edge0, float p_edge1);
+	Ref<FloatGrid> smoothstep(const Variant &p_edge0, const Variant &p_edge1);
 	Ref<FloatGrid> remap(float p_in_min, float p_in_max, float p_out_min, float p_out_max, bool p_clamp = false);
 	Ref<FloatGrid> normalize(float p_out_min = 0.0f, float p_out_max = 1.0f);
 	Ref<FloatGrid> apply_curve(const Ref<Curve> &p_curve, float p_in_min = 0.0f, float p_in_max = 1.0f);
@@ -106,5 +107,7 @@ public:
 	Ref<FloatGrid> curvature(float p_cell_size = 1.0f) const;
 	Ref<FloatGrid> resample(int p_width, int p_height) const;
 	Ref<FloatGrid> get_region(int p_x, int p_y, int p_width, int p_height) const;
+	Ref<FloatGrid> resample_region(const Vector2 &p_origin, const Vector2 &p_step, int p_width, int p_height) const;
+	Array gradient(float p_cell_size = 1.0f) const;
 	Ref<Image> to_image(bool p_normalize = false, Image::Format p_format = Image::FORMAT_RF) const;
 };

@@ -75,6 +75,20 @@ Ref<FloatGrid> FloatGrid::from_image(const Ref<Image> &p_image, int p_channel) {
 	return g;
 }
 
+Ref<FloatGrid> FloatGrid::from_interleaved(const PackedFloat32Array &p_data, int p_width, int p_height, int p_stride, int p_offset) {
+	ERR_FAIL_COND_V_MSG(p_stride < 1 || p_offset < 0, Ref<FloatGrid>(), "Stride must be at least 1 and offset at least 0.");
+	Ref<FloatGrid> g = create(p_width, p_height, 0.0f);
+	ERR_FAIL_COND_V(g.is_null(), Ref<FloatGrid>());
+	const int64_t count = (int64_t)p_width * p_height;
+	ERR_FAIL_COND_V_MSG(p_offset + (count - 1) * p_stride >= p_data.size(), Ref<FloatGrid>(), "Array is too short for this size, stride and offset.");
+	const float *r = p_data.ptr();
+	float *w = g->data.ptrw();
+	for (int64_t i = 0; i < count; i++) {
+		w[i] = r[p_offset + i * p_stride];
+	}
+	return g;
+}
+
 Vector<float> FloatGrid::bake_curve_lut(const Ref<Curve> &p_curve) {
 	Vector<float> lut;
 	if (p_curve.is_null()) {
@@ -322,14 +336,33 @@ Ref<FloatGrid> FloatGrid::clamp(float p_min, float p_max) {
 	return Ref<FloatGrid>(this);
 }
 
-Ref<FloatGrid> FloatGrid::smoothstep(float p_edge0, float p_edge1) {
+Ref<FloatGrid> FloatGrid::smoothstep(const Variant &p_edge0, const Variant &p_edge1) {
+	Ref<FloatGrid> self(this);
+	const Variant *edges[2] = { &p_edge0, &p_edge1 };
+	PackedFloat32Array grids[2];
+	float values[2] = { 0.0f, 0.0f };
+	for (int e = 0; e < 2; e++) {
+		const Variant::Type type = edges[e]->get_type();
+		if (type == Variant::FLOAT || type == Variant::INT) {
+			values[e] = *edges[e];
+			continue;
+		}
+		Ref<FloatGrid> g = *edges[e];
+		ERR_FAIL_COND_V_MSG(g.is_null(), self, "An edge must be a FloatGrid or a number.");
+		ERR_FAIL_COND_V_MSG(g->width != width || g->height != height, self, "Edge grid size does not match.");
+		grids[e] = g->data; // Shares the buffer, and keeps the old values if the edge is this grid.
+	}
+	const float *r0 = grids[0].is_empty() ? nullptr : grids[0].ptr();
+	const float *r1 = grids[1].is_empty() ? nullptr : grids[1].ptr();
 	float *w = data.ptrw();
-	const float range = p_edge1 - p_edge0;
 	for (int i = 0; i < data.size(); i++) {
-		const float t = range != 0.0f ? CLAMP((w[i] - p_edge0) / range, 0.0f, 1.0f) : (w[i] >= p_edge0 ? 1.0f : 0.0f);
+		const float edge0 = r0 ? r0[i] : values[0];
+		const float edge1 = r1 ? r1[i] : values[1];
+		const float range = edge1 - edge0;
+		const float t = range != 0.0f ? CLAMP((w[i] - edge0) / range, 0.0f, 1.0f) : (w[i] >= edge0 ? 1.0f : 0.0f);
 		w[i] = t * t * (3.0f - 2.0f * t);
 	}
-	return Ref<FloatGrid>(this);
+	return self;
 }
 
 Ref<FloatGrid> FloatGrid::remap(float p_in_min, float p_in_max, float p_out_min, float p_out_max, bool p_clamp) {
@@ -458,6 +491,39 @@ Ref<FloatGrid> FloatGrid::get_region(int p_x, int p_y, int p_width, int p_height
 	return g;
 }
 
+Ref<FloatGrid> FloatGrid::resample_region(const Vector2 &p_origin, const Vector2 &p_step, int p_width, int p_height) const {
+	ERR_FAIL_COND_V(data.is_empty(), Ref<FloatGrid>());
+	Ref<FloatGrid> g = create(p_width, p_height, 0.0f);
+	ERR_FAIL_COND_V(g.is_null(), Ref<FloatGrid>());
+	float *w = g->data.ptrw();
+	for (int y = 0; y < p_height; y++) {
+		const real_t sy = (real_t)((double)p_origin.y + (double)y * (double)p_step.y);
+		for (int x = 0; x < p_width; x++) {
+			w[y * p_width + x] = sample(Vector2((real_t)((double)p_origin.x + (double)x * (double)p_step.x), sy));
+		}
+	}
+	return g;
+}
+
+Array FloatGrid::gradient(float p_cell_size) const {
+	ERR_FAIL_COND_V(data.is_empty(), Array());
+	Ref<FloatGrid> gx = create(width, height, 0.0f);
+	Ref<FloatGrid> gz = create(width, height, 0.0f);
+	const float inv = 1.0f / (2.0f * MAX(p_cell_size, 0.00001f));
+	float *wx = gx->data.ptrw();
+	float *wz = gz->data.ptrw();
+	for (int y = 0; y < height; y++) {
+		for (int x = 0; x < width; x++) {
+			wx[y * width + x] = (_at(x + 1, y) - _at(x - 1, y)) * inv;
+			wz[y * width + x] = (_at(x, y + 1) - _at(x, y - 1)) * inv;
+		}
+	}
+	Array result;
+	result.push_back(gx);
+	result.push_back(gz);
+	return result;
+}
+
 Ref<Image> FloatGrid::to_image(bool p_normalize, Image::Format p_format) const {
 	ERR_FAIL_COND_V(data.is_empty(), Ref<Image>());
 	ERR_FAIL_COND_V_MSG(p_format != Image::FORMAT_RF && p_format != Image::FORMAT_L8, Ref<Image>(), "to_image() supports FORMAT_RF and FORMAT_L8.");
@@ -492,6 +558,8 @@ void FloatGrid::_bind_methods() {
 	ClassDB::bind_static_method("FloatGrid", D_METHOD("create", "width", "height", "value"), &FloatGrid::create, DEFVAL(0.0f));
 	ClassDB::bind_static_method("FloatGrid", D_METHOD("from_array", "data", "width", "height"), &FloatGrid::from_array);
 	ClassDB::bind_static_method("FloatGrid", D_METHOD("from_image", "image", "channel"), &FloatGrid::from_image, DEFVAL(0));
+
+	ClassDB::bind_static_method("FloatGrid", D_METHOD("from_interleaved", "data", "width", "height", "stride", "offset"), &FloatGrid::from_interleaved);
 
 	ClassDB::bind_method(D_METHOD("get_width"), &FloatGrid::get_width);
 	ClassDB::bind_method(D_METHOD("get_height"), &FloatGrid::get_height);
@@ -528,5 +596,7 @@ void FloatGrid::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("curvature", "cell_size"), &FloatGrid::curvature, DEFVAL(1.0f));
 	ClassDB::bind_method(D_METHOD("resample", "width", "height"), &FloatGrid::resample);
 	ClassDB::bind_method(D_METHOD("get_region", "x", "y", "width", "height"), &FloatGrid::get_region);
+	ClassDB::bind_method(D_METHOD("resample_region", "origin", "step", "width", "height"), &FloatGrid::resample_region);
+	ClassDB::bind_method(D_METHOD("gradient", "cell_size"), &FloatGrid::gradient, DEFVAL(1.0f));
 	ClassDB::bind_method(D_METHOD("to_image", "normalize", "format"), &FloatGrid::to_image, DEFVAL(false), DEFVAL(Image::FORMAT_RF));
 }

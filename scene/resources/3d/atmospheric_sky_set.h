@@ -30,7 +30,22 @@
 
 #pragma once
 
+#include "modules/modules_enabled.gen.h" // For noise.
+#ifdef MODULE_NOISE_ENABLED
+#include "modules/noise/noise.h"
+#endif
 #include "core/io/resource.h"
+#include "scene/resources/texture.h"
+
+// A cloud pattern made from a user's noise: the texture for the shaders and the same values for CPU sampling.
+class AtmosphericCloudPattern : public RefCounted {
+	GDSOFTCLASS(AtmosphericCloudPattern, RefCounted);
+
+public:
+	Ref<Texture2D> texture;
+	Vector<float> values;
+	Ref<Resource> source; // The noise it was made from.
+};
 
 // One complete look of an AtmosphericSkyMaterial: sky colors, sun, moon, stars and clouds. A material holds several
 // sets, and any two of them can be blended smoothly. All values are plain floats and colors so blending is cheap.
@@ -88,8 +103,20 @@ public:
 	// Direction towards a body placed at an azimuth (0 = -Z, 90 = +X) and elevation, both in degrees.
 	static Vector3 direction_from_angles(float p_azimuth, float p_elevation);
 
+	struct CloudLayer {
+		Ref<AtmosphericCloudPattern> pattern;
+		float weight = 0.0f;
+	};
+	static constexpr int MAX_CLOUD_LAYERS = 2;
+
 private:
 	Vector<Variant> values;
+#ifdef MODULE_NOISE_ENABLED
+	Ref<Noise> cloud_noise;
+	void _on_cloud_noise_changed();
+#endif
+	Ref<AtmosphericCloudPattern> cloud_pattern; // Made from `cloud_noise` when first needed.
+	CloudLayer snapshot_layers[MAX_CLOUD_LAYERS]; // Only used by snapshots of a half blended sky.
 
 protected:
 	static void _bind_methods();
@@ -106,6 +133,16 @@ public:
 	void set_param(const StringName &p_name, const Variant &p_value);
 	Variant get_param(const StringName &p_name) const;
 	void copy_values(const Ref<AtmosphericSkySet> &p_other);
+
+#ifdef MODULE_NOISE_ENABLED
+	void set_cloud_noise(const Ref<Noise> &p_noise);
+	Ref<Noise> get_cloud_noise() const { return cloud_noise; }
+#endif
+	bool has_cloud_noise() const;
+	Ref<AtmosphericCloudPattern> get_cloud_pattern() const { return cloud_pattern; }
+	void set_cloud_pattern(const Ref<AtmosphericCloudPattern> &p_pattern) { cloud_pattern = p_pattern; }
+	const CloudLayer &get_snapshot_layer(int p_index) const { return snapshot_layers[p_index]; }
+	void set_snapshot_layer(int p_index, const CloudLayer &p_layer) { snapshot_layers[p_index] = p_layer; }
 
 	Vector3 get_sun_direction() const;
 	Vector3 get_moon_direction() const;
