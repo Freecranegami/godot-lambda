@@ -62,6 +62,12 @@
 				Returns the cloud height of what is shown now, in meters.
 			</description>
 		</method>
+		<method name="get_cloud_noise_texture" qualifiers="static">
+			<return type="Texture2D" />
+			<description>
+				Returns the tileable noise texture all clouds are drawn from. Each channel holds one [enum AtmosphericSkySet.CloudType]: red cumulus, green stratus, blue cirrus, alpha altocumulus. Use it in a shader to draw cloud shadows that match the sky. [code]get_current_param("cloud_type")[/code] returns the matching [Vector4] weights.
+			</description>
+		</method>
 		<method name="get_cloud_offset" qualifiers="const">
 			<return type="Vector2" />
 			<description>

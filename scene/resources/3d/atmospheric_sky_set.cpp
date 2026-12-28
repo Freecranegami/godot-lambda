@@ -75,7 +75,8 @@ const AtmosphericSkySet::ParamInfo AtmosphericSkySet::param_infos[] = {
 	{ "star_brightness", PARAM_FLOAT, { 1.0f }, 0.0f, 10.0f, 0.01f, true, nullptr, 0 },
 	{ "star_size", PARAM_FLOAT, { 1.0f }, 0.25f, 2.0f, 0.01f, true, nullptr, HARD },
 
-	{ "cloud_coverage", PARAM_FLOAT, { 0.5f }, 0.0f, 1.0f, 0.01f, true, "Clouds", HARD },
+	{ "cloud_type", PARAM_CLOUD_TYPE, { 0.0f }, 0, 3, 1, false, "Clouds", 0 },
+	{ "cloud_coverage", PARAM_FLOAT, { 0.5f }, 0.0f, 1.0f, 0.01f, true, nullptr, HARD },
 	{ "cloud_density", PARAM_FLOAT, { 1.0f }, 0.0f, 4.0f, 0.01f, true, nullptr, 0 },
 	{ "cloud_softness", PARAM_FLOAT, { 0.5f }, 0.0f, 1.0f, 0.01f, true, nullptr, HARD },
 	{ "cloud_color", PARAM_COLOR, { 1.0f, 1.0f, 1.0f }, 0, 0, 0, true, nullptr, 0 },
@@ -104,6 +105,26 @@ Variant AtmosphericSkySet::get_default_value(int p_index) {
 	return info.def[0];
 }
 
+Vector4 AtmosphericSkySet::cloud_type_weights(const Variant &p_value) {
+	if (p_value.get_type() == Variant::VECTOR4) {
+		return p_value;
+	}
+	Vector4 weights;
+	weights[CLAMP(int(p_value), 0, CLOUD_TYPE_MAX - 1)] = 1.0f;
+	return weights;
+}
+
+int AtmosphericSkySet::dominant_cloud_type(const Variant &p_value) {
+	const Vector4 weights = cloud_type_weights(p_value);
+	int best = 0;
+	for (int i = 1; i < CLOUD_TYPE_MAX; i++) {
+		if (weights[i] > weights[best]) {
+			best = i;
+		}
+	}
+	return best;
+}
+
 void AtmosphericSkySet::blend_values(const Vector<Variant> &p_a, const Vector<Variant> &p_b, float p_weight, Vector<Variant> &r_out) {
 	const float w = CLAMP(p_weight, 0.0f, 1.0f);
 	r_out.resize(param_count);
@@ -111,6 +132,10 @@ void AtmosphericSkySet::blend_values(const Vector<Variant> &p_a, const Vector<Va
 		if (param_infos[i].type == PARAM_COLOR) {
 			const Color a = p_a[i];
 			const Color b = p_b[i];
+			r_out.write[i] = a.lerp(b, w);
+		} else if (param_infos[i].type == PARAM_CLOUD_TYPE) {
+			const Vector4 a = cloud_type_weights(p_a[i]);
+			const Vector4 b = cloud_type_weights(p_b[i]);
 			r_out.write[i] = a.lerp(b, w);
 		} else if (param_infos[i].type == PARAM_ANGLE) {
 			const float a = Math::deg_to_rad(float(p_a[i]));
@@ -156,6 +181,8 @@ bool AtmosphericSkySet::_get(const StringName &p_name, Variant &r_ret) const {
 	}
 	if (param_infos[i].type == PARAM_BOOL) {
 		r_ret = float(values[i]) > 0.5f;
+	} else if (param_infos[i].type == PARAM_CLOUD_TYPE) {
+		r_ret = dominant_cloud_type(values[i]);
 	} else {
 		r_ret = values[i];
 	}
@@ -179,6 +206,9 @@ void AtmosphericSkySet::_get_property_list(List<PropertyInfo> *p_list) const {
 			case PARAM_BOOL:
 				p_list->push_back(PropertyInfo(Variant::BOOL, info.name));
 				break;
+			case PARAM_CLOUD_TYPE:
+				p_list->push_back(PropertyInfo(Variant::INT, info.name, PROPERTY_HINT_ENUM, "Cumulus,Stratus,Cirrus,Altocumulus"));
+				break;
 			case PARAM_COLOR:
 				p_list->push_back(PropertyInfo(Variant::COLOR, info.name, PROPERTY_HINT_COLOR_NO_ALPHA));
 				break;
@@ -198,6 +228,8 @@ bool AtmosphericSkySet::_property_get_revert(const StringName &p_name, Variant &
 	r_property = get_default_value(i);
 	if (param_infos[i].type == PARAM_BOOL) {
 		r_property = float(r_property) > 0.5f;
+	} else if (param_infos[i].type == PARAM_CLOUD_TYPE) {
+		r_property = int(float(r_property));
 	}
 	return true;
 }
@@ -221,6 +253,9 @@ void AtmosphericSkySet::set_param(const StringName &p_name, const Variant &p_val
 		case PARAM_BOOL:
 			v = (p_value.get_type() == Variant::BOOL ? bool(p_value) : float(p_value) > 0.5f) ? 1.0f : 0.0f;
 			break;
+		case PARAM_CLOUD_TYPE:
+			v = float(dominant_cloud_type(p_value));
+			break;
 		default:
 			v = float(p_value);
 			break;
@@ -237,6 +272,9 @@ Variant AtmosphericSkySet::get_param(const StringName &p_name) const {
 	ERR_FAIL_COND_V_MSG(i < 0, Variant(), vformat("AtmosphericSkySet has no parameter named '%s'.", String(p_name)));
 	if (param_infos[i].type == PARAM_BOOL) {
 		return float(values[i]) > 0.5f;
+	}
+	if (param_infos[i].type == PARAM_CLOUD_TYPE) {
+		return dominant_cloud_type(values[i]);
 	}
 	return values[i];
 }
@@ -264,6 +302,11 @@ void AtmosphericSkySet::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("copy_values", "other"), &AtmosphericSkySet::copy_values);
 	ClassDB::bind_method(D_METHOD("get_sun_direction"), &AtmosphericSkySet::get_sun_direction);
 	ClassDB::bind_method(D_METHOD("get_moon_direction"), &AtmosphericSkySet::get_moon_direction);
+
+	BIND_ENUM_CONSTANT(CLOUD_CUMULUS);
+	BIND_ENUM_CONSTANT(CLOUD_STRATUS);
+	BIND_ENUM_CONSTANT(CLOUD_CIRRUS);
+	BIND_ENUM_CONSTANT(CLOUD_ALTOCUMULUS);
 }
 
 AtmosphericSkySet::AtmosphericSkySet() {

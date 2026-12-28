@@ -105,6 +105,12 @@ void ProjectManager::_notification(int p_what) {
 		} break;
 
 		case NOTIFICATION_READY: {
+#ifdef ANDROID_ENABLED
+			// Full screen by default. The editor's Toggle Fullscreen choice is remembered and respected here too.
+			if (bool(EDITOR_DEF("_is_editor_fullscreen", true))) {
+				DisplayServer::get_singleton()->window_set_mode(DisplayServerEnums::WINDOW_MODE_FULLSCREEN);
+			}
+#endif
 			DisplayServer::get_singleton()->screen_set_keep_on(EDITOR_GET("interface/editor/display/keep_screen_on"));
 			const int default_sorting = (int)EDITOR_GET("project_manager/sorting_order");
 			filter_option->select(default_sorting);

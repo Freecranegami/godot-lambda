@@ -13,7 +13,7 @@
 		Horizon glow: [code]horizon_glow_strength[/code], [code]horizon_glow_color[/code], [code]horizon_glow_width[/code].
 		Moon: [code]moon_enabled[/code], [code]moon_azimuth[/code], [code]moon_elevation[/code], [code]moon_phase[/code], [code]moon_color[/code], [code]moon_intensity[/code], [code]moon_disk_size[/code], [code]moon_light_energy[/code], [code]moon_light_color[/code].
 		Stars: [code]star_count[/code], [code]star_brightness[/code], [code]star_size[/code].
-		Clouds: [code]cloud_coverage[/code], [code]cloud_density[/code], [code]cloud_softness[/code], [code]cloud_color[/code], [code]cloud_shadow_color[/code], [code]cloud_height[/code], [code]cloud_thickness[/code], [code]cloud_scale[/code].
+		Clouds: [code]cloud_type[/code] (a [enum CloudType], the shape of the clouds; blending two types crossfades their patterns), [code]cloud_coverage[/code], [code]cloud_density[/code], [code]cloud_softness[/code], [code]cloud_color[/code], [code]cloud_shadow_color[/code], [code]cloud_height[/code], [code]cloud_thickness[/code], [code]cloud_scale[/code].
 		The [code]sun_light_*[/code] and [code]moon_light_*[/code] values are not used by the sky itself, they drive the sun and moon lights when [member WorldEnvironment.drive_lights] is enabled.
 	</description>
 	<tutorials>
@@ -54,4 +54,18 @@
 			</description>
 		</method>
 	</methods>
+	<constants>
+		<constant name="CLOUD_CUMULUS" value="0" enum="CloudType">
+			Separate heaps with bumpy edges.
+		</constant>
+		<constant name="CLOUD_STRATUS" value="1" enum="CloudType">
+			Broad, smooth sheets.
+		</constant>
+		<constant name="CLOUD_CIRRUS" value="2" enum="CloudType">
+			Thin, stretched streaks.
+		</constant>
+		<constant name="CLOUD_ALTOCUMULUS" value="3" enum="CloudType">
+			Many small puffs in patches.
+		</constant>
+	</constants>
 </class>

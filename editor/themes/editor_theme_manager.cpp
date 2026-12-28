@@ -281,10 +281,6 @@ EditorThemeManager::ThemeConfiguration EditorThemeManager::_create_theme_config(
 		} else { // Default
 			config.draw_relationship_lines = config.default_relationship_lines;
 			config.corner_radius = config.default_corner_radius;
-			if (config.preset == "Lambda") {
-				// Large rounded corners are part of the Lambda look.
-				config.corner_radius = 10;
-			}
 		}
 
 		EditorSettings::get_singleton()->set_initial_value("interface/theme/draw_relationship_lines", config.draw_relationship_lines);
@@ -352,13 +348,9 @@ EditorThemeManager::ThemeConfiguration EditorThemeManager::_create_theme_config(
 				preset_accent_color = Color(0.44, 0.73, 0.98);
 				preset_base_color = Color(0.24, 0.24, 0.24);
 			} else if (config.preset == "Lambda") {
-				// Near-black surfaces with strongly separated panels and one bright accent.
-				// Green accent #37FF6C on black.
+				// The default Godot look with a lime accent instead of blue.
 				preset_accent_color = Color::html("37FF6C");
-				preset_base_color = Color(0.0, 0.0, 0.0);
-				preset_contrast = 0.55;
-				preset_draw_extra_borders = true;
-				preset_icon_saturation = 1.5;
+				preset_base_color = Color(0.161, 0.161, 0.161);
 			} else if (config.preset == "Light") {
 				preset_accent_color = Color(0.18, 0.50, 1.00);
 				preset_base_color = Color(0.9, 0.9, 0.9);

@@ -43,6 +43,15 @@ public:
 		PARAM_COLOR,
 		PARAM_BOOL, // Stored as a float from 0 to 1 so it fades when blended.
 		PARAM_ANGLE, // Degrees that wrap around, blended along the shortest way.
+		PARAM_CLOUD_TYPE, // A CloudType. While blending it is held as a Vector4 of weights, one per type.
+	};
+
+	enum CloudType {
+		CLOUD_CUMULUS,
+		CLOUD_STRATUS,
+		CLOUD_CIRRUS,
+		CLOUD_ALTOCUMULUS,
+		CLOUD_TYPE_MAX,
 	};
 
 	enum ParamFlags {
@@ -66,6 +75,10 @@ public:
 
 	static int find_param(const StringName &p_name);
 	static Variant get_default_value(int p_index);
+
+	// Accepts a CloudType number or weights that were already made.
+	static Vector4 cloud_type_weights(const Variant &p_value);
+	static int dominant_cloud_type(const Variant &p_value);
 
 	// Blends two value arrays. Booleans fade, angles take the shortest way around.
 	static void blend_values(const Vector<Variant> &p_a, const Vector<Variant> &p_b, float p_weight, Vector<Variant> &r_out);
@@ -99,3 +112,5 @@ public:
 
 	AtmosphericSkySet();
 };
+
+VARIANT_ENUM_CAST(AtmosphericSkySet::CloudType);

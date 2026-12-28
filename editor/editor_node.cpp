@@ -1022,7 +1022,7 @@ void EditorNode::_notification(int p_what) {
 			get_tree()->set_auto_accept_quit(false);
 #ifdef ANDROID_ENABLED
 			get_tree()->set_quit_on_go_back(false);
-			bool is_fullscreen = EDITOR_DEF("_is_editor_fullscreen", false);
+			bool is_fullscreen = EDITOR_DEF("_is_editor_fullscreen", true);
 			if (is_fullscreen) {
 				DisplayServer::get_singleton()->window_set_mode(DisplayServerEnums::WINDOW_MODE_FULLSCREEN);
 			}

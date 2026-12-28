@@ -33,6 +33,7 @@
 #include "core/config/engine.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
+#include "core/templates/local_vector.h"
 #include "core/version.h"
 #include "servers/rendering/rendering_server.h"
 
@@ -49,20 +50,23 @@ uniform float cloud_height = 2500.0;
 uniform float cloud_thickness = 900.0;
 uniform float cloud_scale = 1.0;
 uniform vec2 cloud_offset = vec2(0.0, 0.0);
+// One weight per cloud type: cumulus, stratus, cirrus, altocumulus (one noise pattern per texture channel).
+uniform vec4 cloud_type_weights = vec4(1.0, 0.0, 0.0, 0.0);
 
 float cloud_noise(vec2 p, float hf, float lod) {
-	vec2 uv = (p + cloud_offset) / (cloud_scale * 4000.0);
-	vec4 a = textureLod(noise_tex, uv, lod);
-	vec4 b = textureLod(noise_tex, uv * 2.3 + vec2(0.37, 0.71), lod + 1.0);
-	return mix(a.r, a.g, hf) * 0.78 + b.b * 0.22;
+	// The small height skew makes the volumetric clouds change shape from bottom to top.
+	vec2 uv = (p + cloud_offset) / (cloud_scale * 4000.0) + vec2(0.02, 0.012) * hf;
+	float n = dot(textureLod(noise_tex, uv, lod), cloud_type_weights);
+	float detail = dot(textureLod(noise_tex, uv * 3.0 + vec2(0.37, 0.71), lod + 1.6), cloud_type_weights);
+	return n + (detail - 0.5) * 0.25;
 }
 
 float cloud_shape(float n) {
 	if (cloud_coverage < 0.01) {
 		return 0.0;
 	}
-	float thr = mix(0.8, 0.2, cloud_coverage);
 	float s = max(cloud_softness * 0.5, 0.03);
+	float thr = mix(1.0, -s, cloud_coverage);
 	return clamp((n - thr) / s, 0.0, 1.0);
 }
 
@@ -367,7 +371,7 @@ constexpr int NOISE_SIZE = 256;
 
 struct CloudNoise {
 	Ref<ImageTexture> texture;
-	Vector<float> channels[3];
+	Vector<float> channels[4];
 	bool ready = false;
 };
 
@@ -380,50 +384,108 @@ uint32_t _noise_hash(uint32_t x, uint32_t y, uint32_t s) {
 	return h ^ (h >> 16);
 }
 
-float _lattice(int x, int y, int period, uint32_t seed) {
-	uint32_t ux = uint32_t(((x % period) + period) % period);
-	uint32_t uy = uint32_t(((y % period) + period) % period);
+float _lattice(int x, int y, int period_x, int period_y, uint32_t seed) {
+	uint32_t ux = uint32_t(((x % period_x) + period_x) % period_x);
+	uint32_t uy = uint32_t(((y % period_y) + period_y) % period_y);
 	return float(_noise_hash(ux, uy, seed) & 0xFFFFFFu) / 16777215.0f;
 }
 
-float _value_noise(float x, float y, int period, uint32_t seed) {
+// Value noise that tiles over the unit square, with `period_x` by `period_y` cells.
+float _value_noise(float u, float v, int period_x, int period_y, uint32_t seed) {
+	const float x = u * float(period_x);
+	const float y = v * float(period_y);
 	int xi = int(Math::floor(x));
 	int yi = int(Math::floor(y));
 	float fx = x - float(xi);
 	float fy = y - float(yi);
 	float sx = fx * fx * fx * (fx * (fx * 6.0f - 15.0f) + 10.0f);
 	float sy = fy * fy * fy * (fy * (fy * 6.0f - 15.0f) + 10.0f);
-	float a = _lattice(xi, yi, period, seed);
-	float b = _lattice(xi + 1, yi, period, seed);
-	float c = _lattice(xi, yi + 1, period, seed);
-	float d = _lattice(xi + 1, yi + 1, period, seed);
+	float a = _lattice(xi, yi, period_x, period_y, seed);
+	float b = _lattice(xi + 1, yi, period_x, period_y, seed);
+	float c = _lattice(xi, yi + 1, period_x, period_y, seed);
+	float d = _lattice(xi + 1, yi + 1, period_x, period_y, seed);
 	return Math::lerp(Math::lerp(a, b, sx), Math::lerp(c, d, sx), sy);
 }
 
-void _generate_channel(Vector<float> &r_out, int p_base_period, int p_octaves, uint32_t p_seed) {
-	r_out.resize(NOISE_SIZE * NOISE_SIZE);
-	float *w = r_out.ptrw();
-	float mn = 1e9f;
-	float mx = -1e9f;
-	for (int y = 0; y < NOISE_SIZE; y++) {
-		for (int x = 0; x < NOISE_SIZE; x++) {
-			float u = float(x) / float(NOISE_SIZE);
-			float v = float(y) / float(NOISE_SIZE);
-			float sum = 0.0f;
-			float amp = 0.5f;
-			for (int o = 0; o < p_octaves; o++) {
-				int period = p_base_period << o;
-				sum += amp * _value_noise(u * float(period), v * float(period), period, p_seed + uint32_t(o) * 101u);
-				amp *= 0.5f;
-			}
-			w[y * NOISE_SIZE + x] = sum;
-			mn = MIN(mn, sum);
-			mx = MAX(mx, sum);
+// Fractal value noise, roughly 0..1.
+float _fbm(float u, float v, int period_x, int period_y, int octaves, uint32_t seed) {
+	float sum = 0.0f;
+	float amp = 0.5f;
+	float total = 0.0f;
+	for (int o = 0; o < octaves; o++) {
+		sum += amp * _value_noise(u, v, period_x << o, period_y << o, seed + uint32_t(o) * 101u);
+		total += amp;
+		amp *= 0.5f;
+	}
+	return sum / total;
+}
+
+// Tiling cellular noise: 1 at the centre of a cell, falling to 0 away from it.
+float _cells(float u, float v, int period, uint32_t seed) {
+	const float x = u * float(period);
+	const float y = v * float(period);
+	const int xi = int(Math::floor(x));
+	const int yi = int(Math::floor(y));
+	float best = 4.0f;
+	for (int oy = -1; oy <= 1; oy++) {
+		for (int ox = -1; ox <= 1; ox++) {
+			const float px = float(xi + ox) + _lattice(xi + ox, yi + oy, period, period, seed);
+			const float py = float(yi + oy) + _lattice(xi + ox, yi + oy, period, period, seed + 7u);
+			best = MIN(best, (px - x) * (px - x) + (py - y) * (py - y));
 		}
 	}
-	float inv = 1.0f / MAX(mx - mn, 0.0001f);
-	for (int i = 0; i < NOISE_SIZE * NOISE_SIZE; i++) {
-		w[i] = (w[i] - mn) * inv;
+	return 1.0f - CLAMP(Math::sqrt(best), 0.0f, 1.0f);
+}
+
+float _cloud_pattern(int p_type, float u, float v) {
+	switch (p_type) {
+		case AtmosphericSkySet::CLOUD_STRATUS: {
+			// Broad, smooth sheets, slightly banded.
+			return _fbm(u, v, 2, 5, 4, 977u) * 0.75f + _fbm(u, v, 3, 3, 2, 1511u) * 0.25f;
+		}
+		case AtmosphericSkySet::CLOUD_CIRRUS: {
+			// Thin streaks: noise stretched along one axis and bent by a slower warp.
+			const float wu = u + (_fbm(u, v, 3, 3, 3, 311u) - 0.5f) * 0.18f;
+			const float wv = v + (_fbm(u, v, 4, 4, 3, 613u) - 0.5f) * 0.12f;
+			return _fbm(wu, wv, 3, 24, 4, 2203u) * 0.7f + _fbm(wu, wv, 6, 48, 2, 3301u) * 0.3f;
+		}
+		case AtmosphericSkySet::CLOUD_ALTOCUMULUS: {
+			// Many small separate puffs gathered into patches.
+			const float wu = u + (_fbm(u, v, 8, 8, 3, 71u) - 0.5f) * 0.04f;
+			const float wv = v + (_fbm(u, v, 8, 8, 3, 73u) - 0.5f) * 0.04f;
+			return _cells(wu, wv, 22, 4242u) * 0.65f + _fbm(u, v, 4, 4, 3, 89u) * 0.35f;
+		}
+		default: {
+			// Cumulus: separate heaps with bumpy edges.
+			return _fbm(u, v, 4, 4, 5, 11u) * 0.55f + _cells(u, v, 7, 23u) * 0.35f + _cells(u, v, 16, 29u) * 0.1f;
+		}
+	}
+}
+
+// Fills a channel, then spreads its values evenly over 0..1 so that "coverage" means the same for every cloud type.
+void _generate_channel(Vector<float> &r_out, int p_type) {
+	constexpr int BINS = 4096;
+	const int count = NOISE_SIZE * NOISE_SIZE;
+	r_out.resize(count);
+	float *w = r_out.ptrw();
+	for (int y = 0; y < NOISE_SIZE; y++) {
+		for (int x = 0; x < NOISE_SIZE; x++) {
+			w[y * NOISE_SIZE + x] = CLAMP(_cloud_pattern(p_type, float(x) / float(NOISE_SIZE), float(y) / float(NOISE_SIZE)), 0.0f, 1.0f);
+		}
+	}
+	LocalVector<int> histogram;
+	histogram.resize(BINS);
+	for (int i = 0; i < BINS; i++) {
+		histogram[i] = 0;
+	}
+	for (int i = 0; i < count; i++) {
+		histogram[MIN(int(w[i] * BINS), BINS - 1)]++;
+	}
+	for (int i = 1; i < BINS; i++) {
+		histogram[i] += histogram[i - 1];
+	}
+	for (int i = 0; i < count; i++) {
+		w[i] = float(histogram[MIN(int(w[i] * BINS), BINS - 1)]) / float(count);
 	}
 }
 
@@ -432,18 +494,17 @@ void _ensure_noise() {
 	if (cloud_noise_data.ready) {
 		return;
 	}
-	_generate_channel(cloud_noise_data.channels[0], 4, 5, 11u);
-	_generate_channel(cloud_noise_data.channels[1], 4, 5, 977u);
-	_generate_channel(cloud_noise_data.channels[2], 16, 4, 4242u);
+	for (int c = 0; c < AtmosphericSkySet::CLOUD_TYPE_MAX; c++) {
+		_generate_channel(cloud_noise_data.channels[c], c);
+	}
 
 	Vector<uint8_t> bytes;
 	bytes.resize(NOISE_SIZE * NOISE_SIZE * 4);
 	uint8_t *w = bytes.ptrw();
 	for (int i = 0; i < NOISE_SIZE * NOISE_SIZE; i++) {
-		for (int c = 0; c < 3; c++) {
+		for (int c = 0; c < AtmosphericSkySet::CLOUD_TYPE_MAX; c++) {
 			w[i * 4 + c] = uint8_t(CLAMP(cloud_noise_data.channels[c][i], 0.0f, 1.0f) * 255.0f + 0.5f);
 		}
-		w[i * 4 + 3] = 255;
 	}
 	Ref<Image> img = Image::create_from_data(NOISE_SIZE, NOISE_SIZE, false, Image::FORMAT_RGBA8, bytes);
 	img->generate_mipmaps();
@@ -620,6 +681,7 @@ Ref<AtmosphericSkySet> AtmosphericSkyMaterial::add_set(const String &p_name) {
 	s.instantiate();
 	// A new set starts as a copy of what is shown now, which makes it easy to author a variation.
 	s->set_values(current);
+	s->set_param("cloud_type", current[AtmosphericSkySet::find_param("cloud_type")]); // A saved set has one type, not a mix.
 	String wanted = p_name;
 	if (wanted.is_empty()) {
 		int n = sets.size() + 1;
@@ -802,6 +864,8 @@ void AtmosphericSkyMaterial::_apply() {
 	} else {
 		AtmosphericSkySet::blend_values(a->get_values(), b->get_values(), w, current);
 	}
+	const int type_index = AtmosphericSkySet::find_param("cloud_type");
+	current.write[type_index] = AtmosphericSkySet::cloud_type_weights(current[type_index]);
 	_push();
 }
 
@@ -822,6 +886,7 @@ void AtmosphericSkyMaterial::_push() {
 	// Roughly one star per cell that the sky crosses in the star shader.
 	rs->material_set_param(m, "star_probability", CLAMP(AtmosphericSkySet::value_float(current, "star_count") / 150000.0f, 0.0f, 1.0f));
 	rs->material_set_param(m, "cloud_mode", float(int(cloud_mode)));
+	rs->material_set_param(m, "cloud_type_weights", current[AtmosphericSkySet::find_param("cloud_type")]);
 }
 
 void AtmosphericSkyMaterial::set_cloud_mode(CloudMode p_mode) {
@@ -898,16 +963,23 @@ float AtmosphericSkyMaterial::get_cloud_cover(const Vector3 &p_direction) const 
 	_ensure_noise();
 
 	// Mirrors `cloud_noise` / `cloud_shape` in the shader code above (mip level 0).
+	const Vector4 weights = AtmosphericSkySet::cloud_type_weights(current[AtmosphericSkySet::find_param("cloud_type")]);
+	auto sample = [&](const Vector2 &uv) {
+		float sum = 0.0f;
+		for (int c = 0; c < AtmosphericSkySet::CLOUD_TYPE_MAX; c++) {
+			if (weights[c] > 0.0f) {
+				sum += _sample_channel(cloud_noise_data.channels[c], uv) * float(weights[c]);
+			}
+		}
+		return sum;
+	};
 	auto noise = [&](Vector2 p, float hf) {
-		Vector2 uv = (p + cloud_offset) / (cloud_scale * 4000.0f);
-		float r = _sample_channel(cloud_noise_data.channels[0], uv);
-		float g = _sample_channel(cloud_noise_data.channels[1], uv);
-		float b = _sample_channel(cloud_noise_data.channels[2], uv * 2.3f + Vector2(0.37f, 0.71f));
-		return Math::lerp(r, g, hf) * 0.78f + b * 0.22f;
+		Vector2 uv = (p + cloud_offset) / (cloud_scale * 4000.0f) + Vector2(0.02f, 0.012f) * hf;
+		return sample(uv) + (sample(uv * 3.0f + Vector2(0.37f, 0.71f)) - 0.5f) * 0.25f;
 	};
 	auto shape = [&](float n) {
-		float thr = Math::lerp(0.8f, 0.2f, coverage);
 		float s = MAX(softness * 0.5f, 0.03f);
+		float thr = Math::lerp(1.0f, -s, coverage);
 		return CLAMP((n - thr) / s, 0.0f, 1.0f);
 	};
 
@@ -995,6 +1067,7 @@ void AtmosphericSkyMaterial::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_cloud_offset", "offset"), &AtmosphericSkyMaterial::set_cloud_offset);
 	ClassDB::bind_method(D_METHOD("get_cloud_offset"), &AtmosphericSkyMaterial::get_cloud_offset);
 	ClassDB::bind_method(D_METHOD("get_cloud_cover", "direction"), &AtmosphericSkyMaterial::get_cloud_cover);
+	ClassDB::bind_static_method("AtmosphericSkyMaterial", D_METHOD("get_cloud_noise_texture"), &AtmosphericSkyMaterial::get_noise_texture);
 
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "cloud_mode", PROPERTY_HINT_ENUM, "None,Sky Layer,Floating Plane,Volumetric"), "set_cloud_mode", "get_cloud_mode");
 
