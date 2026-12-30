@@ -46,6 +46,7 @@
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
+#include "editor/gui/editor_floating_palette.h"
 #include "editor/gui/editor_icon_manager.h"
 #include "editor/gui/editor_spin_slider.h"
 #include "editor/gui/editor_toolbar_group.h"
@@ -3419,7 +3420,10 @@ Node3DEditor::Node3DEditor() {
 	// Main toolbars.
 	// Split into separate `HBoxContainer` so they can wrap onto multiple lines as the window width decreases (the parent is a `FlowContainer`).
 	// These are not grouped by any particular criteria. Only some of the end children are grouped separately, based on their separators.
-	HBoxContainer *tool_button_hbox = EditorToolbarGroup::create(main_flow);
+	// The tools that act directly on the scene float over the viewport's edges.
+	EditorFloatingPalette *transform_palette = memnew(EditorFloatingPalette(false, 52));
+	EditorFloatingPalette *option_palette = memnew(EditorFloatingPalette(true, 130));
+	Control *tool_button_hbox = transform_palette->get_button_container();
 
 	tool_button[TOOL_MODE_TRANSFORM] = memnew(Button);
 	tool_button_hbox->add_child(tool_button[TOOL_MODE_TRANSFORM]);
@@ -3477,10 +3481,6 @@ Node3DEditor::Node3DEditor() {
 	tool_button[TOOL_MODE_SELECT]->set_accessibility_name(TTRC("Select Mode"));
 	tool_button[TOOL_MODE_SELECT]->set_button_icon(EditorIconManager::get_icon(SNAME("ToolSelect")));
 
-	VSeparator *vsep = memnew(VSeparator);
-	vsep->set_theme_type_variation("VSeparatorButtonGroup");
-	tool_button_hbox->add_child(vsep);
-
 	tool_button[TOOL_MODE_LIST_SELECT] = memnew(Button);
 	tool_button_hbox->add_child(tool_button[TOOL_MODE_LIST_SELECT]);
 	tool_button[TOOL_MODE_LIST_SELECT]->set_toggle_mode(true);
@@ -3500,10 +3500,7 @@ Node3DEditor::Node3DEditor() {
 	tool_button[TOOL_RULER]->set_accessibility_name(TTRC("Ruler Mode"));
 	tool_button[TOOL_RULER]->set_button_icon(EditorIconManager::get_icon(SNAME("Ruler")));
 
-	main_flow->add_child(memnew(VSeparator));
-
-	HBoxContainer *lock_group_hbox = memnew(HBoxContainer);
-	main_flow->add_child(lock_group_hbox);
+	Control *lock_group_hbox = option_palette->get_button_container();
 
 	tool_button[TOOL_LOCK_SELECTED] = memnew(Button);
 	lock_group_hbox->add_child(tool_button[TOOL_LOCK_SELECTED]);
@@ -3545,10 +3542,7 @@ Node3DEditor::Node3DEditor() {
 	tool_button[TOOL_UNGROUP_SELECTED]->set_accessibility_name(TTRC("Ungroup"));
 	tool_button[TOOL_UNGROUP_SELECTED]->set_button_icon(EditorIconManager::get_icon(SNAME("Ungroup")));
 
-	main_flow->add_child(memnew(VSeparator));
-
-	HBoxContainer *misc_hbox = memnew(HBoxContainer);
-	main_flow->add_child(misc_hbox);
+	Control *misc_hbox = option_palette->get_button_container();
 
 	tool_option_button[TOOL_OPT_LOCAL_COORDS] = memnew(Button);
 	misc_hbox->add_child(tool_option_button[TOOL_OPT_LOCAL_COORDS]);
@@ -3581,9 +3575,7 @@ Node3DEditor::Node3DEditor() {
 	tool_option_button[TOOL_OPT_PRESERVE_CHILDREN_TRANSFORM]->set_tooltip_text(TTRC("When enabled, transforming a node will preserve the global transform of its children.\nThis also applies when editing transform properties in the Inspector."));
 	tool_option_button[TOOL_OPT_PRESERVE_CHILDREN_TRANSFORM]->set_button_icon(EditorIconManager::get_icon(SNAME("Pin")));
 
-	main_flow->add_child(memnew(VSeparator));
-
-	HBoxContainer *snap_hbox = EditorToolbarGroup::create(main_flow);
+	Control *snap_hbox = option_palette->get_button_container();
 
 	tool_option_button[TOOL_OPT_USE_SNAP] = memnew(Button);
 	snap_hbox->add_child(tool_option_button[TOOL_OPT_USE_SNAP]);
@@ -3617,8 +3609,6 @@ Node3DEditor::Node3DEditor() {
 	snap_p->add_separator();
 	snap_p->add_shortcut(ED_SHORTCUT("spatial_editor/configure_snap", TTRC("Configure Snap...")), MENU_TRANSFORM_CONFIGURE_SNAP);
 	snap_p->connect(SceneStringName(id_pressed), callable_mp(this, &Node3DEditor::_menu_item_pressed));
-
-	main_flow->add_child(memnew(VSeparator));
 
 	HBoxContainer *environment_hbox = EditorToolbarGroup::create(main_flow);
 
@@ -3792,9 +3782,17 @@ Node3DEditor::Node3DEditor() {
 	shader_split = memnew(VSplitContainer);
 	shader_split->set_h_size_flags(SIZE_EXPAND_FILL);
 	right_panel_split->add_child(shader_split);
+	MarginContainer *viewport_stage = memnew(MarginContainer);
+	viewport_stage->set_v_size_flags(SIZE_EXPAND_FILL);
+	shader_split->add_child(viewport_stage);
 	viewport_base = memnew(Node3DEditorViewportContainer);
-	shader_split->add_child(viewport_base);
-	viewport_base->set_v_size_flags(SIZE_EXPAND_FILL);
+	viewport_stage->add_child(viewport_base);
+	// A plain Control, so the palettes never add to the viewport's minimum size.
+	Control *palette_area = memnew(Control);
+	palette_area->set_mouse_filter(MOUSE_FILTER_IGNORE);
+	viewport_stage->add_child(palette_area);
+	palette_area->add_child(transform_palette);
+	palette_area->add_child(option_palette);
 	for (uint32_t i = 0; i < VIEWPORTS_COUNT; i++) {
 		viewports[i] = memnew(Node3DEditorViewport(this, i));
 		viewports[i]->connect("toggle_maximize_view", callable_mp(this, &Node3DEditor::_toggle_maximize_view));

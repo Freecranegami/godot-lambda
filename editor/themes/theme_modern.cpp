@@ -397,7 +397,9 @@ void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &p_theme, Editor
 
 			p_config.tab_container_style = p_config.base_style->duplicate();
 			p_config.tab_container_style->set_content_margin_all(EDSCALE_RND(p_config.increased_margin));
-			p_config.tab_container_style->set_corner_radius_individual(0, 0, EDSCALE_RND(p_config.corner_radius), EDSCALE_RND(p_config.corner_radius));
+			// Docks read as separate cards, so they are rounder than buttons and fields.
+			const int card_radius = EDSCALE_RND(p_config.corner_radius * 2.5);
+			p_config.tab_container_style->set_corner_radius_individual(0, 0, card_radius, card_radius);
 
 			p_config.foreground_panel = p_config.tab_container_style->duplicate();
 			p_config.foreground_panel->set_corner_radius(CORNER_TOP_LEFT, p_config.tab_container_style->get_corner_radius(CORNER_BOTTOM_LEFT));
@@ -815,6 +817,8 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &p_theme, Edit
 
 		Ref<StyleBoxFlat> style_tabbar_background = p_config.base_style->duplicate();
 		style_tabbar_background->set_bg_color(p_config.surface_lowest_color);
+		style_tabbar_background->set_corner_radius(CORNER_TOP_LEFT, EDSCALE_RND(p_config.corner_radius * 2.5));
+		style_tabbar_background->set_corner_radius(CORNER_TOP_RIGHT, EDSCALE_RND(p_config.corner_radius * 2.5));
 		style_tabbar_background->set_corner_radius(CORNER_BOTTOM_LEFT, 0);
 		style_tabbar_background->set_corner_radius(CORNER_BOTTOM_RIGHT, 0);
 		style_tabbar_background->set_content_margin_individual(0, 0, EDSCALE_RND(p_config.base_margin * 0.25), 0);
@@ -978,6 +982,8 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &p_theme, Edit
 		p_theme->set_constant("separation", "SplitContainer", split_separation);
 		p_theme->set_constant("separation", "HSplitContainer", split_separation);
 		p_theme->set_constant("separation", "VSplitContainer", split_separation);
+		// The editor's docks keep a visible gap between them.
+		p_theme->set_constant("separation", "DockSplitContainer", MAX(split_separation, EDSCALE_RND(6)));
 
 		p_theme->set_constant("autohide", "SplitContainer", 1);
 		p_theme->set_constant("autohide", "HSplitContainer", 1);

@@ -32,7 +32,9 @@
 
 #include "core/input/input.h"
 #include "core/object/callable_mp.h"
+#include "editor/editor_string_names.h"
 #include "editor/settings/editor_settings.h"
+#include "editor/themes/editor_scale.h"
 #include "scene/gui/box_container.h"
 #include "scene/gui/button.h"
 #include "scene/gui/color_rect.h"
@@ -74,6 +76,16 @@ void TouchActionsPanel::_notification(int p_what) {
 			copy_button->set_button_icon(get_editor_theme_icon(SNAME("ActionCopy")));
 			paste_button->set_button_icon(get_editor_theme_icon(SNAME("ActionPaste")));
 			tab_button->set_button_icon(get_editor_theme_icon(SNAME("KeyboardTab")));
+
+			// A flat card in the theme's colors.
+			Ref<StyleBoxFlat> panel_style;
+			panel_style.instantiate();
+			panel_style->set_bg_color(get_theme_color(SNAME("base_color"), EditorStringName(Editor)));
+			panel_style->set_corner_radius_all(int(EDITOR_GET("interface/theme/corner_radius")) * 2.5 * EDSCALE);
+			panel_style->set_content_margin_all((is_floating ? 8 : 4) * EDSCALE);
+			begin_bulk_theme_override();
+			add_theme_style_override(SceneStringName(panel), panel_style);
+			end_bulk_theme_override();
 		} break;
 	}
 }
@@ -260,15 +272,6 @@ TouchActionsPanel::TouchActionsPanel(bool p_floating) {
 	portrait_mode = parent_area.height > parent_area.width;
 
 	if (is_floating) {
-		Ref<StyleBoxFlat> panel_style;
-		panel_style.instantiate();
-		panel_style->set_bg_color(Color(0.1, 0.1, 0.1, 1));
-		panel_style->set_border_color(Color(0.3, 0.3, 0.3, 1));
-		panel_style->set_border_width_all(3);
-		panel_style->set_corner_radius_all(10);
-		panel_style->set_content_margin_all(12);
-		add_theme_style_override(SceneStringName(panel), panel_style);
-
 		set_position(EDITOR_DEF(portrait_mode ? "_touch_actions_panel_portrait_pos" : "_touch_actions_panel_position", Point2(100, 480)));
 	}
 

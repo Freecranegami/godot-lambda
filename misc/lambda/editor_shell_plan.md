@@ -3,7 +3,7 @@
 Goal: an editor that feels built for a phone first. Dark, high contrast, rounded, one bright accent.
 
 ## Done
-- **Lambda color preset** (default for new installs): the default Godot look with a lime accent (#37FF6C) instead of blue.
+- **Lambda color preset** (default for new installs): the default Godot look with an ice blue accent (#9ADCFF).
 - **Portrait layout** stacks docks above and below the main screen as full-width rows, instead of squeezing every dock into a narrow column.
 - Real fullscreen on Android again.
 - Popups that are taller than the screen (Preview Sun/Environment) now clamp and scroll.

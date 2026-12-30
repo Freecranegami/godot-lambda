@@ -348,8 +348,8 @@ EditorThemeManager::ThemeConfiguration EditorThemeManager::_create_theme_config(
 				preset_accent_color = Color(0.44, 0.73, 0.98);
 				preset_base_color = Color(0.24, 0.24, 0.24);
 			} else if (config.preset == "Lambda") {
-				// The default Godot look with a lime accent instead of blue.
-				preset_accent_color = Color::html("37FF6C");
+				// The default Godot look with an ice blue accent.
+				preset_accent_color = Color::html("9ADCFF");
 				preset_base_color = Color(0.161, 0.161, 0.161);
 			} else if (config.preset == "Light") {
 				preset_accent_color = Color(0.18, 0.50, 1.00);
