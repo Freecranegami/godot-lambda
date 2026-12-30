@@ -113,6 +113,7 @@ protected:
 public:
 	void update_list();
 	void ensure_current_is_visible();
+	ItemList *get_item_list() const { return item_list; }
 	void goto_next_document(bool p_previous = false);
 	void update_editor_settings();
 
@@ -144,6 +145,7 @@ public:
 	void update_editor_settings();
 	void update_outline();
 	void update_visibility();
+	Tree *get_outline_tree() const { return tree; }
 
 	DocumentOutline(DocumentEditorContainer *p_document_editor_container);
 };
@@ -251,6 +253,19 @@ class DocumentEditorContainer : public MarginContainer {
 	AcceptDialog *error_dialog = nullptr;
 	ConfirmationDialog *erase_tab_confirm = nullptr;
 	FindReplaceBar *find_replace_bar = nullptr;
+	VBoxContainer *code_editor_container = nullptr;
+
+	// Portrait: the code takes the full width, and the script list replaces it while open.
+	bool portrait_layout = false;
+	bool portrait_list_open = false;
+	bool portrait_tap_started = false;
+	Vector2 portrait_tap_position;
+
+	void _find_bar_visibility_changed(Control *p_holder);
+	void _update_portrait_layout();
+	void _apply_list_visibility();
+	void _close_portrait_list();
+	void _portrait_list_input(const Ref<InputEvent> &p_event, Control *p_list);
 
 	EditorFileDialog *file_dialog = nullptr;
 	ScriptCreateDialog *script_create_dialog = nullptr;

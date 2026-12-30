@@ -2183,6 +2183,10 @@ void DocumentEditorContainer::_notification(int p_what) {
 			FileSystemDock::get_singleton()->connect("files_moved", callable_mp(this, &DocumentEditorContainer::_files_moved));
 			FileSystemDock::get_singleton()->connect("file_removed", callable_mp(this, &DocumentEditorContainer::_file_removed));
 
+			// Deferred, so that EditorNode has updated its portrait state first.
+			get_tree()->get_root()->connect("size_changed", callable_mp(this, &DocumentEditorContainer::_update_portrait_layout), CONNECT_DEFERRED);
+			callable_mp(this, &DocumentEditorContainer::_update_portrait_layout).call_deferred();
+
 			script_split->connect("dragged", callable_mp(this, &DocumentEditorContainer::_split_dragged));
 			list_split->connect("dragged", callable_mp(this, &DocumentEditorContainer::_split_dragged));
 
@@ -2256,8 +2260,81 @@ void DocumentEditorContainer::_close_builtin_scripts_from_scene(const String &p_
 	}
 }
 
+void DocumentEditorContainer::_find_bar_visibility_changed(Control *p_holder) {
+	// The bar's own flag, not whether it is visible on screen, which also depends on the holder.
+	p_holder->set_visible(find_replace_bar->is_visible());
+}
+
+void DocumentEditorContainer::_update_portrait_layout() {
+	const bool portrait = EditorNode::get_singleton()->is_portrait();
+	if (portrait == portrait_layout) {
+		return;
+	}
+	portrait_layout = portrait;
+	portrait_list_open = false;
+
+	// The text buttons are what make the menu row wider than a phone.
+	site_search->set_visible(!portrait);
+	if (help_search) {
+		help_search->set_text(portrait ? String() : String(TTRC("Search Help")));
+	}
+	script_name_button->set_custom_minimum_size(portrait ? Size2(96, 0) * EDSCALE : Size2());
+	_apply_list_visibility();
+}
+
+void DocumentEditorContainer::_apply_list_visibility() {
+	const bool show_list = portrait_layout ? portrait_list_open : bool(EditorSettings::get_singleton()->get_project_metadata("show_files_panel", config_section, true));
+	list_split->set_visible(show_list);
+	list_split->set_h_size_flags(portrait_layout ? SIZE_EXPAND_FILL : SIZE_FILL);
+	code_editor_container->set_visible(!portrait_layout || !show_list);
+	toggle_files_button->set_pressed_no_signal(show_list);
+}
+
+void DocumentEditorContainer::_close_portrait_list() {
+	if (portrait_layout && portrait_list_open) {
+		portrait_list_open = false;
+		_apply_list_visibility();
+	}
+}
+
+// Closes the list after a tap on an entry. Waits for the release, so that dragging to scroll and
+// long pressing for the context menu keep the list open.
+void DocumentEditorContainer::_portrait_list_input(const Ref<InputEvent> &p_event, Control *p_list) {
+	Ref<InputEventMouseButton> mb = p_event;
+	if (!portrait_layout || mb.is_null()) {
+		return;
+	}
+	if (mb->get_button_index() != MouseButton::LEFT) {
+		portrait_tap_started = false;
+		return;
+	}
+	if (mb->is_pressed()) {
+		portrait_tap_started = true;
+		portrait_tap_position = mb->get_position();
+		return;
+	}
+	if (!portrait_tap_started || mb->get_position().distance_to(portrait_tap_position) > 12 * EDSCALE) {
+		return;
+	}
+	portrait_tap_started = false;
+	bool on_entry = false;
+	if (ItemList *il = Object::cast_to<ItemList>(p_list)) {
+		on_entry = il->get_item_at_position(mb->get_position(), true) >= 0;
+	} else if (Tree *tr = Object::cast_to<Tree>(p_list)) {
+		on_entry = tr->get_item_at_position(mb->get_position()) != nullptr;
+	}
+	if (on_entry) {
+		callable_mp(this, &DocumentEditorContainer::_close_portrait_list).call_deferred();
+	}
+}
+
 void DocumentEditorContainer::_toggle_files_pressed(bool p_pressed) {
 	ERR_FAIL_NULL(list_split);
+	if (portrait_layout) {
+		portrait_list_open = p_pressed;
+		_apply_list_visibility();
+		return; // Portrait does not change the saved landscape choice.
+	}
 	list_split->set_visible(p_pressed);
 	EditorSettings::get_singleton()->set_project_metadata("show_files_panel", config_section, list_split->is_visible());
 }
@@ -2478,6 +2555,9 @@ bool DocumentEditorContainer::edit(const Ref<Resource> &p_resource, int p_line, 
 	if (p_resource.is_null()) {
 		return false;
 	}
+
+	// Something was opened from elsewhere, so show the code.
+	_close_portrait_list();
 
 	Ref<Script> scr = p_resource;
 
@@ -3983,8 +4063,15 @@ DocumentEditorContainer::DocumentEditorContainer(bool p_is_main_editor, const St
 	VBoxContainer *main_container = memnew(VBoxContainer);
 	add_child(main_container);
 
+	// The menu row scrolls sideways when it does not fit, instead of widening the whole editor.
+	ScrollContainer *menu_scroll = memnew(ScrollContainer);
+	menu_scroll->set_horizontal_scroll_mode(ScrollContainer::SCROLL_MODE_SHOW_NEVER);
+	menu_scroll->set_vertical_scroll_mode(ScrollContainer::SCROLL_MODE_DISABLED);
+	main_container->add_child(menu_scroll);
+
 	menu_hb = memnew(HBoxContainer);
-	main_container->add_child(menu_hb);
+	menu_hb->set_h_size_flags(SIZE_EXPAND_FILL);
+	menu_scroll->add_child(menu_hb);
 
 	script_split = memnew(HSplitContainer);
 	main_container->add_child(script_split);
@@ -4012,7 +4099,13 @@ DocumentEditorContainer::DocumentEditorContainer(bool p_is_main_editor, const St
 	document_outline->set_v_size_flags(SIZE_EXPAND_FILL);
 	list_split->add_child(document_outline);
 
-	VBoxContainer *code_editor_container = memnew(VBoxContainer);
+	Control *lists[2] = { document_list->get_item_list(), document_outline->get_outline_tree() };
+	for (Control *list : lists) {
+		list->connect(SceneStringName(gui_input), callable_mp(this, &DocumentEditorContainer::_portrait_list_input).bind(list));
+	}
+
+	code_editor_container = memnew(VBoxContainer);
+	code_editor_container->set_h_size_flags(SIZE_EXPAND_FILL);
 	script_split->add_child(code_editor_container);
 
 	tab_container = memnew(TabContainer);
@@ -4022,9 +4115,18 @@ DocumentEditorContainer::DocumentEditorContainer(bool p_is_main_editor, const St
 	tab_container->set_h_size_flags(SIZE_EXPAND_FILL);
 	tab_container->set_v_size_flags(SIZE_EXPAND_FILL);
 
+	ScrollContainer *find_scroll = memnew(ScrollContainer);
+	find_scroll->set_horizontal_scroll_mode(ScrollContainer::SCROLL_MODE_SHOW_NEVER);
+	find_scroll->set_vertical_scroll_mode(ScrollContainer::SCROLL_MODE_DISABLED);
+	code_editor_container->add_child(find_scroll);
+
 	find_replace_bar = memnew(FindReplaceBar);
-	code_editor_container->add_child(find_replace_bar);
+	find_replace_bar->set_h_size_flags(SIZE_EXPAND_FILL);
+	find_scroll->add_child(find_replace_bar);
 	find_replace_bar->hide();
+	find_scroll->hide();
+	// Otherwise the empty scroll area would still take a little room.
+	find_replace_bar->connect(SceneStringName(visibility_changed), callable_mp(this, &DocumentEditorContainer::_find_bar_visibility_changed).bind(find_scroll));
 
 	ED_SHORTCUT("script_editor/sort_documents", TTRC("Sort Documents"));
 	ED_SHORTCUT("script_editor/move_document_up", TTRC("Move Document Up"));
