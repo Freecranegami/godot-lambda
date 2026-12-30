@@ -44,7 +44,9 @@ class EditorFloatingPalette : public PanelContainer {
 	bool right_side = false;
 	float top_inset = 0.0;
 	bool reflow_queued = false;
+	bool updating_style = false;
 
+	void _update_style();
 	void _queue_reflow();
 	void _reflow();
 

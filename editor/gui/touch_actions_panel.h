@@ -76,8 +76,10 @@ private:
 	bool is_floating = false; // Embedded panel mode is default.
 	int embedded_panel_index = 0;
 	bool portrait_mode = false;
+	bool updating_style = false;
 
 	void _notification(int p_what);
+	void _update_panel_style();
 	virtual void input(const Ref<InputEvent> &event) override;
 
 	void _simulate_editor_shortcut(const String &p_shortcut_name);

@@ -77,17 +77,28 @@ void TouchActionsPanel::_notification(int p_what) {
 			paste_button->set_button_icon(get_editor_theme_icon(SNAME("ActionPaste")));
 			tab_button->set_button_icon(get_editor_theme_icon(SNAME("KeyboardTab")));
 
-			// A flat card in the theme's colors.
-			Ref<StyleBoxFlat> panel_style;
-			panel_style.instantiate();
-			panel_style->set_bg_color(get_theme_color(SNAME("base_color"), EditorStringName(Editor)));
-			panel_style->set_corner_radius_all(int(EDITOR_GET("interface/theme/corner_radius")) * 2.5 * EDSCALE);
-			panel_style->set_content_margin_all((is_floating ? 8 : 4) * EDSCALE);
-			begin_bulk_theme_override();
-			add_theme_style_override(SceneStringName(panel), panel_style);
-			end_bulk_theme_override();
+			_update_panel_style();
 		} break;
 	}
+}
+
+void TouchActionsPanel::_update_panel_style() {
+	// Overriding a style on itself sends NOTIFICATION_THEME_CHANGED again, which would
+	// recurse until the stack overflows without this guard.
+	if (updating_style) {
+		return;
+	}
+	updating_style = true;
+
+	// A flat card in the theme's colors.
+	Ref<StyleBoxFlat> panel_style;
+	panel_style.instantiate();
+	panel_style->set_bg_color(get_theme_color(SNAME("base_color"), EditorStringName(Editor)));
+	panel_style->set_corner_radius_all(int(EDITOR_GET("interface/theme/corner_radius")) * 2.5 * EDSCALE);
+	panel_style->set_content_margin_all((is_floating ? 8 : 4) * EDSCALE);
+	add_theme_style_override(SceneStringName(panel), panel_style);
+
+	updating_style = false;
 }
 
 void TouchActionsPanel::input(const Ref<InputEvent> &event) {
